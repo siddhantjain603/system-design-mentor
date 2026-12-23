@@ -90,3 +90,13 @@ def test_build_transcript_skips_tool_calls():
     assert build_transcript(msgs) == [
         "Candidate: start", "Interviewer: Welcome", "Candidate: I would use Redis",
     ]
+
+
+def test_routing_eval_dataset_is_well_formed():
+    import json
+    from pathlib import Path
+
+    cases = json.loads((Path(__file__).parent.parent / "evals" / "routing_cases.json").read_text())
+    assert len(cases) >= 40
+    assert {c["expected"] for c in cases} == {"learn", "practice", "interview", "unclear"}
+    assert len({c["message"] for c in cases}) == len(cases)      # no duplicates

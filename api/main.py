@@ -79,25 +79,35 @@ class ResetRequest(BaseModel):
 # Helpers
 # ---------------------------------------------------------------------------
 
+MAX_SESSIONS_IN_MEMORY = int(os.getenv("MAX_SESSIONS_IN_MEMORY", "500"))
+
+
+def _remember(session_id: str, state: MentorState) -> MentorState:
+    """Keep a session in memory, evicting the oldest if over the cap.
+    Evicted sessions are not lost: progress and messages are on disk."""
+    sessions.pop(session_id, None)          # re-insert = most recently used
+    sessions[session_id] = state
+    while len(sessions) > MAX_SESSIONS_IN_MEMORY:
+        sessions.pop(next(iter(sessions)))
+    return state
+
+
 def _get_or_create_session(session_id: str) -> MentorState:
     """
     Return session from memory, or restore from disk, or create fresh.
     Priority: in-memory > saved JSON > new session
     """
     if session_id in sessions:
-        return sessions[session_id]
+        return _remember(session_id, sessions[session_id])
 
     # Try to restore from disk
     restored = load_session(session_id)
     if restored:
-        sessions[session_id] = restored
         logger.info(f"Restored session {session_id[:8]} from disk")
-        return restored
+        return _remember(session_id, restored)
 
     # Brand new session
-    state = get_initial_state(session_id)
-    sessions[session_id] = state
-    return state
+    return _remember(session_id, get_initial_state(session_id))
 
 
 def _client_ip(request: Request) -> str:
@@ -184,7 +194,7 @@ async def chat(request: Request, body: ChatRequest):
     start = time.time()
     try:
         result = await run_in_threadpool(app_graph.invoke, turn_input)
-        sessions[session_id] = result
+        _remember(session_id, result)
         save_session(session_id, result)   # persist progress after every turn
 
     except Exception as e:
@@ -303,8 +313,8 @@ async def get_progress(session_id: SessionId):
 @app.get("/history/{session_id}")
 async def get_history(session_id: SessionId):
     """
-    Chat history of this server run. Only progress is saved to disk, so after
-    a restart the history is empty while progress is restored.
+    Chat history. Progress and the last 100 messages are saved to disk, so
+    both survive a server restart.
     """
     if session_id not in sessions and load_session(session_id) is None:
         raise HTTPException(status_code=404, detail="Session not found")

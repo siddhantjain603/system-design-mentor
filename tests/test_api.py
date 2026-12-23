@@ -51,6 +51,23 @@ def test_progress_survives_restart(client, fake_llm):
     assert progress["topics_completed"] == 1
 
 
+def test_history_survives_restart(client, fake_llm):
+    fake_llm(intent="learn", script=[AIMessage(content="DNS maps names to IPs.")])
+    client.post("/chat", json={"session_id": SID, "message": "explain dns"})
+    main.sessions.clear()                         # simulate a server restart
+    history = client.get(f"/history/{SID}").json()["history"]
+    assert [h["content"] for h in history] == ["explain dns", "DNS maps names to IPs."]
+
+
+def test_memory_cap_evicts_oldest_but_keeps_disk_copy(client, fake_llm, monkeypatch):
+    monkeypatch.setattr(main, "MAX_SESSIONS_IN_MEMORY", 2)
+    fake_llm(intent="learn", script=[AIMessage(content="ok")] * 3)
+    for sid in ("session-aaaa", "session-bbbb", "session-cccc"):
+        client.post("/chat", json={"session_id": sid, "message": "explain dns"})
+    assert list(main.sessions) == ["session-bbbb", "session-cccc"]
+    assert client.get("/history/session-aaaa").json()["history"][0]["content"] == "explain dns"
+
+
 def test_history_hides_tool_messages(client, fake_llm):
     fake_llm(intent="learn", script=[
         tool_call("tool_get_syllabus", {}),
