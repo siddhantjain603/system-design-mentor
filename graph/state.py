@@ -31,11 +31,12 @@ class MentorState(TypedDict):
     # ── Practice tracking ──────────────────────────────────────────────────
     total_practice_score: float
     questions_attempted: int
-    current_hint_level: int         # 0=no hint, 1=gentle, 2=medium, 3=full
+    current_hint_level: int         # hints used for the current question (0-3)
+    practice_question: Optional[str]  # the question currently being practised
 
     # ── Interview tracking ─────────────────────────────────────────────────
     interview_active: bool
-    interview_stage: Optional[str]  # "requirements" | "design" | "deep_dive" | "wrap_up"
+    interview_stage: Optional[str]  # "requirements" | "high_level_design" | "deep_dive" | "wrap_up" | "completed"
     interview_system: Optional[str] # e.g. "Design Twitter"
     interview_exchanges: int        # exchanges within current stage
     interviews_completed: int
@@ -62,6 +63,7 @@ def get_initial_state(session_id: str) -> MentorState:
         total_practice_score=0.0,
         questions_attempted=0,
         current_hint_level=0,
+        practice_question=None,
         interview_active=False,
         interview_stage=None,
         interview_system=None,

@@ -18,11 +18,14 @@ Persisted fields (intentionally excludes raw chat messages to keep files small):
   - interview_system       str | None
   - interview_exchanges    int
   - interviews_completed   int
+  - practice_question      str | None
+  - current_hint_level     int
   - saved_at               ISO timestamp
 """
 
 import json
 import os
+import re
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
@@ -37,6 +40,16 @@ SESSIONS_DIR = Path(os.getenv("SESSIONS_DIR", "sessions"))
 
 # Fields we persist — everything else (messages, traces, guardrail events) is
 # ephemeral and rebuilt fresh each server start.
+# Session ids become file names, so only a safe character set is accepted.
+# (Without this, an id like "../../etc/x" would write outside SESSIONS_DIR.)
+SESSION_ID_PATTERN = r"^[A-Za-z0-9_-]{8,64}$"
+_SESSION_ID_RE = re.compile(SESSION_ID_PATTERN)
+
+
+def is_valid_session_id(session_id: str) -> bool:
+    return bool(session_id) and bool(_SESSION_ID_RE.match(session_id))
+
+
 PERSIST_FIELDS = [
     "topics_completed",
     "syllabus_position",
@@ -49,12 +62,16 @@ PERSIST_FIELDS = [
     "interview_system",
     "interview_exchanges",
     "interviews_completed",
+    "practice_question",
+    "current_hint_level",
 ]
 
 
 # ── Internal helpers ───────────────────────────────────────────────────────────
 
 def _session_path(session_id: str) -> Path:
+    if not is_valid_session_id(session_id):
+        raise ValueError(f"invalid session id: {session_id!r}")
     return SESSIONS_DIR / f"{session_id}.json"
 
 
@@ -94,7 +111,10 @@ def load_session(session_id: str) -> Optional[MentorState]:
     Returns a fully initialised MentorState with persisted progress merged in,
     or None if no saved data exists for this session_id.
     """
-    path = _session_path(session_id)
+    try:
+        path = _session_path(session_id)
+    except ValueError:
+        return None
     if not path.exists():
         return None
 
@@ -122,8 +142,8 @@ def load_session(session_id: str) -> Optional[MentorState]:
 
 def delete_session(session_id: str) -> None:
     """Remove a session's saved data (called on /reset)."""
-    path = _session_path(session_id)
     try:
+        path = _session_path(session_id)
         if path.exists():
             path.unlink()
             logger.debug(f"[persistence] deleted session {session_id[:8]}")

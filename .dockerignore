@@ -1,0 +1,7 @@
+.git
+.env
+sessions/
+__pycache__/
+tests/
+research/
+.github/

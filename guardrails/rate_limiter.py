@@ -44,6 +44,13 @@ class RateLimiter:
     # Internal helpers
     # ------------------------------------------------------------------
 
+    def _gc(self, windows: dict, now: float) -> None:
+        """Drop ids whose window is empty so memory does not grow forever."""
+        if len(windows) < 1000:
+            return
+        for key in [k for k, dq in windows.items() if not dq or now - dq[-1] > self.window]:
+            del windows[key]
+
     def _purge_old(self, dq: deque, now: float) -> None:
         """Remove timestamps outside the sliding window."""
         while dq and now - dq[0] > self.window:
@@ -81,6 +88,9 @@ class RateLimiter:
         Call this at the top of every /chat request.
         Raises HTTP 429 if either limit is exceeded.
         """
+        now = time.time()
+        self._gc(self._session_windows, now)
+        self._gc(self._ip_windows, now)
         self._check_limit(self._session_windows[session_id], self.session_limit, "session", session_id)
         self._check_limit(self._ip_windows[ip], self.ip_limit, "ip", ip)
 

@@ -1,19 +1,19 @@
 """
-supervisor.py  (updated — with guardrails)
-------------------------------------------
-LangGraph graph flow (updated):
+supervisor.py
+-------------
+LangGraph graph flow:
 
   User Message
        │
        ▼
-  SUPERVISOR            ← detects intent, sets state["intent"]
-       │
-       ▼
-  GUARDRAIL_NODE        ← input validation + injection detection
+  GUARDRAIL_NODE        ← input validation + injection detection (no LLM call)
        │
        ├─ blocked=True  ──► END   (redirect message already in state)
        │
        └─ blocked=False
+              │
+              ▼
+          SUPERVISOR    ← detects intent with one small LLM call
               │
               ├── "learn"     ──► TUTOR AGENT
               ├── "practice"  ──► PRACTICE AGENT
@@ -25,33 +25,20 @@ LangGraph graph flow (updated):
                                        │
                                        ▼
                                       END
+
+The guardrail runs BEFORE the supervisor so blocked or malicious messages never
+cost an LLM call and never reach a model.
 """
 
 import time
 from langgraph.graph import StateGraph, END
-from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
-from langchain_openai import AzureChatOpenAI
-from graph.state import MentorState, get_initial_state
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from graph.state import MentorState
 from agents.tutor_agent import tutor_agent
 from agents.practice_agent import practice_agent
 from agents.interviewer_agent import interviewer_agent
 from guardrails.guardrail_node import guardrail_node, output_guardrail_node
-import os
-from dotenv import load_dotenv
-
-load_dotenv()
-
-# ---------------------------------------------------------------------------
-# LLM for supervisor (deterministic routing)
-# ---------------------------------------------------------------------------
-
-supervisor_llm = AzureChatOpenAI(
-    azure_endpoint=os.getenv("AZURE_OPENAI_ENDPOINT"),
-    api_key=os.getenv("AZURE_OPENAI_API_KEY"),
-    api_version=os.getenv("AZURE_OPENAI_API_VERSION"),
-    azure_deployment=os.getenv("AZURE_OPENAI_CHAT_DEPLOYMENT"),
-    temperature=0.0,
-)
+from graph import llm as llm_factory
 
 SUPERVISOR_SYSTEM = """You are a routing supervisor for a System Design Mentor application.
 
@@ -61,15 +48,27 @@ Your ONLY job is to classify the user's intent into exactly one of these categor
 - "interview" — user wants to start, continue, or end a mock interview
 - "unclear"   — none of the above
 
+You are also given the previous intent and the assistant's last reply. Short
+follow-ups ("next", "yes", "hint", an answer to a question) continue the
+previous activity.
+
 Respond with ONLY the single word — no punctuation, no explanation.
 """
+
+VALID_INTENTS = {"learn", "practice", "interview", "unclear"}
+
+
+def parse_intent(raw: str) -> str:
+    """Models sometimes add quotes or a full stop; accept those, reject the rest."""
+    cleaned = (raw or "").strip().strip("\"'`.").lower()
+    return cleaned if cleaned in VALID_INTENTS else "unclear"
 
 
 # ---------------------------------------------------------------------------
 # SUPERVISOR NODE
 # ---------------------------------------------------------------------------
 
-def supervisor_node(state: MentorState) -> MentorState:
+def supervisor_node(state: MentorState) -> dict:
     start = time.time()
     traces: list[dict] = list(state.get("traces", []))
 
@@ -79,147 +78,120 @@ def supervisor_node(state: MentorState) -> MentorState:
             "stage": "supervisor_decision",
             "timestamp": time.time(),
             "intent": "interview",
+            "routed_to": "interview",
             "reason": "interview_lock",
             "elapsed_ms": round((time.time() - start) * 1000, 2),
         })
-        return {**state, "intent": "interview", "traces": traces}
+        return {"intent": "interview", "traces": traces[-200:]}
 
-    # Grab last human message for classification
     last_human = ""
     for msg in reversed(state["messages"]):
         if isinstance(msg, HumanMessage):
             last_human = msg.content
             break
 
-    response = supervisor_llm.invoke([
+    last_ai = ""
+    for msg in reversed(state["messages"]):
+        if isinstance(msg, AIMessage) and msg.content:
+            last_ai = msg.content[:300]
+            break
+
+    context = (
+        f"Previous intent: {state.get('intent') or 'none'}\n"
+        f"Assistant's last reply (start): {last_ai or 'none'}\n\n"
+        f"User message: {last_human}"
+    )
+    response = llm_factory.get_llm(0.0).invoke([
         SystemMessage(content=SUPERVISOR_SYSTEM),
-        HumanMessage(content=last_human),
+        HumanMessage(content=context),
     ])
 
-    raw = response.content.strip().lower()
-    intent = raw if raw in {"learn", "practice", "interview", "unclear"} else "unclear"
+    raw = str(response.content)
+    intent = parse_intent(raw)
 
-    elapsed = round((time.time() - start) * 1000, 2)
     traces.append({
         "stage": "supervisor_decision",
         "timestamp": time.time(),
         "intent": intent,
-        "raw_llm_output": raw,
+        "raw_llm_output": raw[:50],
         "routed_to": intent,
-        "elapsed_ms": elapsed,
+        "elapsed_ms": round((time.time() - start) * 1000, 2),
     })
-
-    return {**state, "intent": intent, "traces": traces}
+    return {"intent": intent, "traces": traces[-200:]}
 
 
 # ---------------------------------------------------------------------------
 # FALLBACK NODE
 # ---------------------------------------------------------------------------
 
-def fallback_node(state: MentorState) -> MentorState:
-    msg = (
-        "I'm your **System Design Mentor**! Here's what I can help with:\n\n"
-        "- 📚 **Learn** — 'Explain load balancing' or 'Show me the syllabus'\n"
-        "- 🏋️ **Practice** — 'Give me a caching question' or 'I need a hint'\n"
-        "- 🎯 **Interview** — 'Start a mock interview'\n\n"
-        "What would you like to do?"
-    )
-    return {
-        **state,
-        "messages": state["messages"] + [AIMessage(content=msg)],
-    }
+FALLBACK_MESSAGE = (
+    "I'm your **System Design Mentor**! Here's what I can help with:\n\n"
+    "- 📚 **Learn** — 'Explain load balancing' or 'Show me the syllabus'\n"
+    "- 🏋️ **Practice** — 'Give me a caching question' or 'I need a hint'\n"
+    "- 🎯 **Interview** — 'Start a mock interview'\n\n"
+    "What would you like to do?"
+)
+
+
+def fallback_node(state: MentorState) -> dict:
+    return {"messages": [AIMessage(content=FALLBACK_MESSAGE)]}
 
 
 # ---------------------------------------------------------------------------
-# ROUTING FUNCTIONS
+# ROUTING
 # ---------------------------------------------------------------------------
+
+ROUTE_MAP = {
+    "learn": "tutor",
+    "practice": "practice",
+    "interview": "interviewer",
+    "unclear": "fallback",
+}
+
 
 def route_after_guardrail(state: MentorState) -> str:
-    """
-    Called after the guardrail node.
-    If blocked → END (redirect message is already in state["messages"]).
-    Otherwise → route to the correct agent based on intent.
-    """
-    if state.get("guardrail_blocked"):
-        return END
-
-    intent = state.get("intent", "unclear")
-    route_map = {
-        "learn": "tutor",
-        "practice": "practice",
-        "interview": "interviewer",
-        "unclear": "fallback",
-    }
-    return route_map.get(intent, "fallback")
+    """Blocked -> END (redirect already in messages); otherwise supervisor."""
+    return END if state.get("guardrail_blocked") else "supervisor"
 
 
-def route_after_agent(state: MentorState) -> str:
-    """Always go to output guardrail after any agent finishes."""
-    return "output_guardrail"
-
-
-# ---------------------------------------------------------------------------
-# AGENT WRAPPERS  (add output_guardrail routing after each)
-# ---------------------------------------------------------------------------
-
-def tutor_node(state: MentorState) -> MentorState:
-    return tutor_agent(state)
-
-
-def practice_node(state: MentorState) -> MentorState:
-    return practice_agent(state)
-
-
-def interviewer_node(state: MentorState) -> MentorState:
-    return interviewer_agent(state)
+def route_after_supervisor(state: MentorState) -> str:
+    return ROUTE_MAP.get(state.get("intent") or "unclear", "fallback")
 
 
 # ---------------------------------------------------------------------------
 # BUILD THE GRAPH
 # ---------------------------------------------------------------------------
 
-def build_graph() -> StateGraph:
+def build_graph():
     graph = StateGraph(MentorState)
 
-    # Add all nodes
+    graph.add_node("guardrail", guardrail_node)                # INPUT guardrail
     graph.add_node("supervisor", supervisor_node)
-    graph.add_node("guardrail", guardrail_node)          # INPUT guardrail
-    graph.add_node("tutor", tutor_node)
-    graph.add_node("practice", practice_node)
-    graph.add_node("interviewer", interviewer_node)
+    graph.add_node("tutor", tutor_agent)
+    graph.add_node("practice", practice_agent)
+    graph.add_node("interviewer", interviewer_agent)
     graph.add_node("fallback", fallback_node)
     graph.add_node("output_guardrail", output_guardrail_node)  # OUTPUT guardrail
 
-    # Entry point
-    graph.set_entry_point("supervisor")
+    graph.set_entry_point("guardrail")
 
-    # Supervisor → guardrail (always)
-    graph.add_edge("supervisor", "guardrail")
-
-    # Guardrail → agent or END
     graph.add_conditional_edges(
         "guardrail",
         route_after_guardrail,
-        {
-            "tutor": "tutor",
-            "practice": "practice",
-            "interviewer": "interviewer",
-            "fallback": "fallback",
-            END: END,
-        },
+        {"supervisor": "supervisor", END: END},
+    )
+    graph.add_conditional_edges(
+        "supervisor",
+        route_after_supervisor,
+        {name: name for name in ROUTE_MAP.values()},
     )
 
-    # Every agent → output guardrail
-    graph.add_edge("tutor", "output_guardrail")
-    graph.add_edge("practice", "output_guardrail")
-    graph.add_edge("interviewer", "output_guardrail")
-    graph.add_edge("fallback", "output_guardrail")
-
-    # Output guardrail → END
+    for agent in ("tutor", "practice", "interviewer", "fallback"):
+        graph.add_edge(agent, "output_guardrail")
     graph.add_edge("output_guardrail", END)
 
     return graph.compile()
 
 
-# Singleton compiled graph
+# Singleton compiled graph (no credentials needed to build it)
 app_graph = build_graph()

@@ -1,33 +1,15 @@
-import os
-from dotenv import load_dotenv
-from langchain_openai import AzureChatOpenAI
-from langchain_core.messages import SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage
 
+from agents.base import run_tool_loop
+from graph.state import MentorState
 from tools.interviewer_tools import (
-    tool_start_interview,
+    find_system,
     tool_probe_deeper,
     tool_score_and_debrief,
+    tool_start_interview,
 )
-from graph.state import MentorState
-
-load_dotenv()
-
-# ── LLM Setup ─────────────────────────────────────────────────────────────────
-
-def get_llm():
-    return AzureChatOpenAI(
-        azure_endpoint=os.getenv("AZURE_OPENAI_ENDPOINT"),
-        api_key=os.getenv("AZURE_OPENAI_API_KEY"),
-        api_version=os.getenv("AZURE_OPENAI_API_VERSION"),
-        azure_deployment=os.getenv("AZURE_OPENAI_CHAT_DEPLOYMENT"),
-        temperature=0.8,  # Slightly higher for more natural interview feel
-    )
-
-# ── Tools ─────────────────────────────────────────────────────────────────────
 
 INTERVIEWER_TOOLS = [tool_start_interview, tool_probe_deeper, tool_score_and_debrief]
-
-# ── System Prompt ──────────────────────────────────────────────────────────────
 
 INTERVIEWER_SYSTEM_PROMPT = """
 You are a senior software engineer at a top tech company (like Google, Meta, or Amazon)
@@ -59,9 +41,11 @@ Important rules:
 - The whole interview should feel like a real FAANG interview, not a quiz
 """.strip()
 
-# ── Stage Progression Logic ────────────────────────────────────────────────────
+# ── Stage progression ──────────────────────────────────────────────────────────
 
 STAGE_ORDER = ["requirements", "high_level_design", "deep_dive", "wrap_up", "completed"]
+EXCHANGES_PER_STAGE = 3
+
 
 def get_next_stage(current_stage: str) -> str:
     try:
@@ -71,91 +55,88 @@ def get_next_stage(current_stage: str) -> str:
         return "requirements"
 
 
-# ── Interviewer Agent Node ─────────────────────────────────────────────────────
+def advance_stage(stage: str, exchanges: int) -> tuple[str, int]:
+    """
+    Count one candidate/interviewer exchange. After EXCHANGES_PER_STAGE of them
+    move to the next stage and restart the counter. The last working stage
+    (wrap_up) never auto-completes: only the debrief tool ends the interview.
+    """
+    exchanges += 1
+    if exchanges >= EXCHANGES_PER_STAGE and stage != "wrap_up":
+        return get_next_stage(stage), 0
+    return stage, exchanges
 
-def interviewer_agent(state: MentorState) -> MentorState:
+
+def build_transcript(messages: list, limit: int = 40) -> list[str]:
+    """Readable transcript from the real conversation (not truncated snippets)."""
+    lines: list[str] = []
+    for m in messages:
+        if isinstance(m, HumanMessage):
+            lines.append(f"Candidate: {m.content}")
+        elif isinstance(m, AIMessage) and m.content and not m.tool_calls:
+            lines.append(f"Interviewer: {m.content}")
+    return lines[-limit:]
+
+
+def interviewer_agent(state: MentorState) -> dict:
     """
     LangGraph node for the Interviewer Agent.
-    Conducts a full multi-stage mock system design interview.
+    Conducts a multi-stage mock interview and tracks stage + exchange count.
     """
-    llm = get_llm()
-    llm_with_tools = llm.bind_tools(INTERVIEWER_TOOLS)
+    stage = state.get("interview_stage") or "not_started"
+    system_name = state.get("interview_system") or ""
+    exchanges = state.get("interview_exchanges", 0)
+    completed = state.get("interviews_completed", 0)
 
-    messages = [SystemMessage(content=INTERVIEWER_SYSTEM_PROMPT)] + state["messages"]
+    last_human = next(
+        (m.content for m in reversed(state["messages"]) if isinstance(m, HumanMessage)), ""
+    )
 
-    interview_stage    = state.get("interview_stage", "not_started")
-    interview_system   = state.get("interview_system", "")
-    interview_transcript = state.get("interview_transcript", [])
-    interviews_completed = state.get("interviews_completed", 0)
+    def dispatch(name: str, args: dict):
+        nonlocal stage, system_name, exchanges, completed
 
-    # ── First LLM call ─────────────────────────────────────────────────────────
-    response = llm_with_tools.invoke(messages)
-    messages.append(response)
+        if name == "tool_start_interview":
+            system = find_system(args.get("system_name", ""))
+            system_name = system["name"]
+            stage, exchanges = "requirements", 0
+            return tool_start_interview.invoke({"system_name": system_name})
 
-    # ── Tool execution loop ────────────────────────────────────────────────────
-    while response.tool_calls:
-        for tool_call in response.tool_calls:
-            tool_name = tool_call["name"]
-            tool_args = tool_call["args"]
+        if name == "tool_probe_deeper":
+            result = tool_probe_deeper.invoke({
+                "system_name": args.get("system_name") or system_name,
+                "interview_stage": args.get("interview_stage") or stage,
+                "candidate_response": args.get("candidate_response") or last_human,
+                "topics_to_probe": args.get("topics_to_probe") or [],
+            })
+            stage, exchanges = advance_stage(stage, exchanges)
+            return result
 
-            if tool_name == "tool_start_interview":
-                system_name = tool_args.get("system_name", "")
-                tool_result = tool_start_interview.invoke({"system_name": system_name})
+        if name == "tool_score_and_debrief":
+            result = tool_score_and_debrief.invoke({
+                "system_name": args.get("system_name") or system_name,
+                "interview_transcript": build_transcript(state["messages"]),
+            })
+            stage, exchanges = "completed", 0
+            completed += 1
+            return result
 
-                # Update interview state
-                interview_system = system_name or "Design a URL Shortener"
-                interview_stage  = "requirements"
-                interview_transcript = []
+        return f"Unknown tool: {name}"
 
-            elif tool_name == "tool_probe_deeper":
-                # Append last exchange to transcript
-                user_msg = state.get("user_input", "")
-                if user_msg:
-                    interview_transcript.append(f"Candidate: {user_msg}")
-
-                tool_result = tool_probe_deeper.invoke({
-                    "system_name": tool_args.get("system_name", interview_system),
-                    "interview_stage": tool_args.get("interview_stage", interview_stage),
-                    "candidate_response": tool_args.get("candidate_response", user_msg),
-                    "topics_to_probe": tool_args.get("topics_to_probe", []),
-                })
-
-                # Record interviewer question
-                interview_transcript.append(f"Interviewer: {str(tool_result)[:200]}...")
-
-                # Check if stage should advance (every ~3 exchanges per stage)
-                stage_exchanges = sum(
-                    1 for t in interview_transcript
-                    if t.startswith("Candidate:")
-                )
-                if stage_exchanges > 0 and stage_exchanges % 3 == 0:
-                    interview_stage = get_next_stage(interview_stage)
-
-            elif tool_name == "tool_score_and_debrief":
-                tool_result = tool_score_and_debrief.invoke({
-                    "system_name": tool_args.get("system_name", interview_system),
-                    "interview_transcript": interview_transcript,
-                })
-                interview_stage = "completed"
-                interviews_completed += 1
-
-            else:
-                tool_result = f"Unknown tool: {tool_name}"
-
-            messages.append(
-                ToolMessage(content=str(tool_result), tool_call_id=tool_call["id"])
-            )
-
-        response = llm_with_tools.invoke(messages)
-        messages.append(response)
+    new_messages, traces = run_tool_loop(
+        agent="interviewer",
+        state=state,
+        system_prompt=INTERVIEWER_SYSTEM_PROMPT,
+        tools=INTERVIEWER_TOOLS,
+        temperature=0.8,  # a little higher for a natural interview feel
+        dispatch=dispatch,
+    )
 
     return {
-        **state,
-        "messages": messages,
-        "current_agent": "interviewer",
-        "interview_active": interview_stage not in ("not_started", "completed"),
-        "interview_system": interview_system,
-        "interview_stage": interview_stage,
-        "interview_transcript": interview_transcript,
-        "interviews_completed": interviews_completed,
+        "messages": new_messages,
+        "traces": traces,
+        "interview_active": stage not in ("not_started", "completed"),
+        "interview_system": system_name,
+        "interview_stage": stage,
+        "interview_exchanges": exchanges,
+        "interviews_completed": completed,
     }
