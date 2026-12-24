@@ -35,6 +35,11 @@ QUESTION_BANK = {
         "Name three things a reverse proxy like Nginx can do for a backend service.",
         "How does a reverse proxy differ from a load balancer, and can one tool be both?",
     ],
+    "Back-of-the-Envelope Estimation": [
+        "A service has 10 million daily active users, each making 20 requests a day. What is the average and peak QPS?",
+        "How much storage do you need for 5 years if 1 million new users each upload a 2 MB photo per month?",
+        "Why do interviewers ask for estimates, and which numbers (latencies, sizes) should every engineer know?",
+    ],
     # Level 2 — Scaling Basics
     "Caching (Redis, CDN)": [
         "What is a cache eviction policy? Name two common ones and explain them.",
@@ -103,10 +108,20 @@ QUESTION_BANK = {
         "What is a pre-signed URL and why is it useful for uploads?",
         "How do object stores achieve high durability?",
     ],
-    "Content Delivery Networks (CDN)": [
-        "How does a CDN decide whether to serve a file from the edge or the origin?",
-        "What is the difference between push and pull CDNs?",
-        "How do you invalidate or update content already cached on a CDN?",
+    "Search & Inverted Indexes": [
+        "What is an inverted index and why is it faster than scanning documents for a word?",
+        "How does a search engine like Elasticsearch scale: what are shards and replicas?",
+        "Why not use a plain SQL LIKE '%word%' query for full-text search at scale?",
+    ],
+    "Reliability: Retries, Timeouts & Idempotency": [
+        "Why must every network call have a timeout, and how do you choose the value?",
+        "What is exponential backoff with jitter and what problem does it prevent?",
+        "What does it mean for a payment API to be idempotent, and how would you implement it?",
+    ],
+    "Monitoring, Logging & Alerting": [
+        "What is the difference between metrics, logs and traces?",
+        "Which signals would you alert on for a web service, and why p99 latency rather than the average?",
+        "How do you debug one slow request across ten microservices?",
     ],
     "Microservices vs Monolith": [
         "What are the main advantages and costs of microservices compared to a monolith?",

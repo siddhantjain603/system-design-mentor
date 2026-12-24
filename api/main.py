@@ -24,7 +24,7 @@ from persistence.session_store import (
     load_session,
     save_session,
 )
-from tools.tutor_tools import TOTAL_TOPICS
+from tools.tutor_tools import SYLLABUS, TOTAL_TOPICS
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -328,6 +328,12 @@ async def get_history(session_id: SessionId):
             if isinstance(m, HumanMessage) or (isinstance(m, AIMessage) and m.content and not m.tool_calls)
         ],
     }
+
+
+@app.get("/syllabus")
+async def get_syllabus():
+    """The syllabus the tutor teaches; the UI renders its sidebar from this."""
+    return {"total_topics": TOTAL_TOPICS, "topics": SYLLABUS}
 
 
 @app.get("/sessions")
