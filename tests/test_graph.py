@@ -5,6 +5,9 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from graph.state import get_initial_state
 from graph.supervisor import app_graph, parse_intent
 from tests.conftest import tool_call
+from tools.tutor_tools import get_topic_by_name
+
+CACHING = get_topic_by_name("caching")["index"]
 
 
 def run(text, state=None, session="s" * 8):
@@ -47,15 +50,15 @@ def test_tutor_tracks_topic_and_completion(fake_llm):
     ])
     state = run("Explain caching")
     assert state["current_topic"] == "Caching (Redis, CDN)"
-    assert state["syllabus_position"] == 5          # resolved by name, not the model's guess
+    assert state["syllabus_position"] == CACHING          # resolved by name, not the model's guess
 
     fake_llm(intent="learn", script=[
-        tool_call("tool_suggest_next_topic", {"current_topic_index": 5}),
+        tool_call("tool_suggest_next_topic", {"current_topic_index": CACHING}),
         AIMessage(content="Next: Load Balancing."),
     ])
     state = run("next topic", state)
     assert state["topics_completed"] == ["Caching (Redis, CDN)"]
-    assert state["syllabus_position"] == 6
+    assert state["syllabus_position"] == CACHING + 1
 
 
 def test_practice_flow_updates_score_and_attempts(fake_llm):

@@ -1,6 +1,6 @@
 # System Design Mentor
 
-A multi-agent chat app that teaches system design: a 28-topic syllabus, practice questions with scored feedback, and multi-stage mock interviews.
+A multi-agent chat app that teaches system design: a 31-topic syllabus, practice questions with scored feedback, and multi-stage mock interviews.
 Built with **LangGraph**, **Azure OpenAI**, and **FastAPI**.
 
 [![CI](https://github.com/siddhantjain603/system-design-mentor/actions/workflows/ci.yml/badge.svg)](https://github.com/siddhantjain603/system-design-mentor/actions/workflows/ci.yml)
@@ -78,6 +78,7 @@ Never commit `.env`.
 | Method | Path | Purpose |
 |---|---|---|
 | POST | `/chat` | `{session_id?, message}` → reply, progress, guardrail + trace summaries |
+| GET | `/syllabus` | The 31 topics (the UI sidebar is built from this, so names always match the tutor) |
 | GET | `/progress/{id}` | Progress (restored from disk after a restart) |
 | GET | `/history/{id}` | Chat history (tool messages hidden) |
 | GET | `/guardrails/{id}` | Guardrail events |
@@ -96,7 +97,7 @@ ruff check .
 pytest -q
 ```
 
-The 70 tests use a scripted fake LLM, so they need no Azure key or network. They cover the guardrails (including false-positive cases such as "Design a hotel booking system"), every tool, the tutor/practice/interview flows through the real graph, the API (validation, errors, restart, rate limit), persistence and the rate limiter. CI runs the same two commands.
+The 71 tests use a scripted fake LLM, so they need no Azure key or network. They cover the guardrails (including false-positive cases such as "Design a hotel booking system"), every tool, the tutor/practice/interview flows through the real graph, the API (validation, errors, restart, rate limit), persistence and the rate limiter. CI runs the same two commands.
 
 **Routing eval (needs Azure key):** `python -m evals.run_routing_eval` sends 44 labelled messages (including short follow-ups like "yes") through the real supervisor and prints accuracy per intent and every wrong route. Results depend on your deployment, so no figure is quoted here.
 
@@ -110,10 +111,10 @@ graph/supervisor.py    LangGraph wiring + intent routing
 graph/state.py         MentorState
 graph/llm.py           Azure client factory + history window
 agents/                tutor, practice, interviewer + base.py (shared tool loop)
-tools/                 syllabus, 84-question bank (3 per topic), interview systems
+tools/                 syllabus, 93-question bank (3 per topic), interview systems
 guardrails/            input/output guardrails, rate limiter
 persistence/           JSON session store
-frontend/index.html    single-file UI
+frontend/index.html    single-file UI (responsive: tabs on mobile; safe markdown rendering)
 tests/                 pytest suite (fake LLM)
 evals/                 supervisor routing eval (labelled cases + runner)
 ```

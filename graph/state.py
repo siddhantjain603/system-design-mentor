@@ -1,5 +1,5 @@
 """
-state.py  (updated — guardrail fields + 28-topic syllabus)
+state.py  (updated — guardrail fields + syllabus)
 -----------------------------------------------------------
 Shared state that flows through every node in the LangGraph graph.
 
@@ -26,7 +26,7 @@ class MentorState(TypedDict):
     current_topic: Optional[str]
     current_topic_index: int        # 0-based index used by tutor agent & tools
     topics_completed: list[str]
-    syllabus_position: int          # 0-27 index into the 28-topic syllabus
+    syllabus_position: int          # 0-27 index into the syllabus
 
     # ── Practice tracking ──────────────────────────────────────────────────
     total_practice_score: float

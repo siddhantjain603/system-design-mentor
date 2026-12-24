@@ -4,47 +4,59 @@ from langchain_core.tools import tool
 
 # ── Syllabus Definition ────────────────────────────────────────────────────────
 
-SYLLABUS = [
-    # Level 1 — Foundations
-    {"index": 0,  "topic": "Client-Server Model & HTTP",        "level": "Level 1 — Foundations"},
-    {"index": 1,  "topic": "APIs — REST, GraphQL, gRPC",        "level": "Level 1 — Foundations"},
-    {"index": 2,  "topic": "Databases — SQL vs NoSQL",          "level": "Level 1 — Foundations"},
-    {"index": 3,  "topic": "DNS & How the Internet Works",      "level": "Level 1 — Foundations"},
-    {"index": 4,  "topic": "Proxies & Reverse Proxies",        "level": "Level 1 — Foundations"},
-
-    # Level 2 — Scaling Basics
-    {"index": 5,  "topic": "Caching (Redis, CDN)",              "level": "Level 2 — Scaling Basics"},
-    {"index": 6,  "topic": "Load Balancing",                    "level": "Level 2 — Scaling Basics"},
-    {"index": 7,  "topic": "Message Queues (Kafka, RabbitMQ)",  "level": "Level 2 — Scaling Basics"},
-    {"index": 8,  "topic": "Rate Limiting & Throttling",        "level": "Level 2 — Scaling Basics"},
-    {"index": 9,  "topic": "Horizontal vs Vertical Scaling",    "level": "Level 2 — Scaling Basics"},
-
-    # Level 3 — Distributed Systems
-    {"index": 10, "topic": "CAP Theorem",                       "level": "Level 3 — Distributed Systems"},
-    {"index": 11, "topic": "Sharding & Partitioning",           "level": "Level 3 — Distributed Systems"},
-    {"index": 12, "topic": "Replication & Consistency",         "level": "Level 3 — Distributed Systems"},
-    {"index": 13, "topic": "Consistent Hashing",                "level": "Level 3 — Distributed Systems"},
-    {"index": 14, "topic": "Distributed Transactions & Saga Pattern", "level": "Level 3 — Distributed Systems"},
-
-    # Level 4 — Infrastructure & Reliability
-    {"index": 15, "topic": "SQL Schema Design & Indexing",      "level": "Level 4 — Infrastructure & Reliability"},
-    {"index": 16, "topic": "NoSQL Data Modelling",              "level": "Level 4 — Infrastructure & Reliability"},
-    {"index": 17, "topic": "Blob Storage & Object Stores (S3)", "level": "Level 4 — Infrastructure & Reliability"},
-    {"index": 18, "topic": "Content Delivery Networks (CDN)",   "level": "Level 4 — Infrastructure & Reliability"},
-    {"index": 19, "topic": "Microservices vs Monolith",         "level": "Level 4 — Infrastructure & Reliability"},
-
-    # Level 5 — Real Systems
-    {"index": 20, "topic": "Design a URL Shortener",            "level": "Level 5 — Real Systems"},
-    {"index": 21, "topic": "Design a Rate Limiter",             "level": "Level 5 — Real Systems"},
-    {"index": 22, "topic": "Design a Notification System",      "level": "Level 5 — Real Systems"},
-    {"index": 23, "topic": "Design Twitter Feed",               "level": "Level 5 — Real Systems"},
-    {"index": 24, "topic": "Design Netflix",                    "level": "Level 5 — Real Systems"},
-    {"index": 25, "topic": "Design WhatsApp / Chat System",     "level": "Level 5 — Real Systems"},
-    {"index": 26, "topic": "Design Google Drive / Dropbox",     "level": "Level 5 — Real Systems"},
-    {"index": 27, "topic": "Design a Search Autocomplete",      "level": "Level 5 — Real Systems"},
+_LEVELS = [
+    ("Level 1 — Foundations", [
+        "Client-Server Model & HTTP",
+        "APIs — REST, GraphQL, gRPC",
+        "Databases — SQL vs NoSQL",
+        "DNS & How the Internet Works",
+        "Proxies & Reverse Proxies",
+        "Back-of-the-Envelope Estimation",
+    ]),
+    ("Level 2 — Scaling Basics", [
+        "Caching (Redis, CDN)",
+        "Load Balancing",
+        "Message Queues (Kafka, RabbitMQ)",
+        "Rate Limiting & Throttling",
+        "Horizontal vs Vertical Scaling",
+    ]),
+    ("Level 3 — Distributed Systems", [
+        "CAP Theorem",
+        "Sharding & Partitioning",
+        "Replication & Consistency",
+        "Consistent Hashing",
+        "Distributed Transactions & Saga Pattern",
+    ]),
+    ("Level 4 — Infrastructure & Reliability", [
+        "SQL Schema Design & Indexing",
+        "NoSQL Data Modelling",
+        "Blob Storage & Object Stores (S3)",
+        "Search & Inverted Indexes",
+        "Reliability: Retries, Timeouts & Idempotency",
+        "Monitoring, Logging & Alerting",
+        "Microservices vs Monolith",
+    ]),
+    ("Level 5 — Real Systems", [
+        "Design a URL Shortener",
+        "Design a Rate Limiter",
+        "Design a Notification System",
+        "Design Twitter Feed",
+        "Design Netflix",
+        "Design WhatsApp / Chat System",
+        "Design Google Drive / Dropbox",
+        "Design a Search Autocomplete",
+    ]),
 ]
 
-TOTAL_TOPICS = len(SYLLABUS)  # 28
+# Indexes are generated, so adding or reordering a topic can't leave gaps.
+SYLLABUS = [
+    {"index": i, "topic": topic, "level": level}
+    for i, (level, topic) in enumerate(
+        (level, topic) for level, topics in _LEVELS for topic in topics
+    )
+]
+
+TOTAL_TOPICS = len(SYLLABUS)
 
 
 # ── Helper: resolve topic by name or index ────────────────────────────────────

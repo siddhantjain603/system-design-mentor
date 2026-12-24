@@ -627,6 +627,53 @@
   .sidebar::-webkit-scrollbar { width: 3px; }
   .sidebar::-webkit-scrollbar-thumb { background: var(--border2); }
 
+
+  /* ── Markdown inside assistant bubbles ───────────────────────────── */
+  .msg-bubble.md { white-space: normal; }
+  .msg-bubble.md .md-gap { height: 8px; }
+  .msg-bubble.md .md-h { font-weight: 700; color: var(--accent); margin: 6px 0 2px; }
+  .msg-bubble.md ul, .msg-bubble.md ol { margin: 4px 0 4px 20px; padding: 0; }
+  .msg-bubble.md li { margin: 2px 0; }
+  .msg-bubble.md code {
+    font-family: var(--font-mono);
+    background: rgba(255,255,255,0.08);
+    padding: 1px 5px; border-radius: 4px; font-size: 0.92em;
+  }
+  .msg-bubble.md pre {
+    background: #07090f; border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 12px; margin: 8px 0;
+    overflow-x: auto; white-space: pre;
+  }
+  .msg-bubble.md pre code { background: none; padding: 0; }
+
+  /* ── Mobile: one panel at a time, switched by a tab bar ──────────── */
+  .mobile-tabs { display: none; }
+
+  @media (max-width: 900px) {
+    header { padding: 10px 12px; flex-wrap: wrap; gap: 8px; }
+    .logo-text { font-size: 14px; }
+    .badge-agent, .badge-session { display: none; }
+
+    .mobile-tabs {
+      display: flex; background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .mobile-tabs button {
+      flex: 1; padding: 10px 4px; background: none; border: none;
+      border-bottom: 2px solid transparent; color: var(--text-dim, #8b93a7);
+      font: inherit; font-size: 13px; cursor: pointer;
+    }
+    .mobile-tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+
+    .main > .sidebar, .main > .chat-panel, .main > .trace-panel { display: none; width: 100%; border: none; }
+    .main[data-view="chat"]     > .chat-panel  { display: flex; }
+    .main[data-view="progress"] > .sidebar     { display: flex; }
+    .main[data-view="trace"]    > .trace-panel { display: flex; }
+
+    .messages { padding: 16px 12px; }
+    .input-bar { padding: 12px; }
+    .msg-body { max-width: calc(100vw - 80px); }
+  }
 </style>
 </head>
 <body>
@@ -646,10 +693,16 @@
 </header>
 
 <!-- ── Main ───────────────────────────────────────────────────────────────── -->
-<div class="main">
+<nav class="mobile-tabs" role="tablist" aria-label="Panels">
+  <button role="tab" aria-selected="true"  data-view="chat"     onclick="setView('chat')">💬 Chat</button>
+  <button role="tab" aria-selected="false" data-view="progress" onclick="setView('progress')">📊 Progress</button>
+  <button role="tab" aria-selected="false" data-view="trace"    onclick="setView('trace')">🔭 Trace</button>
+</nav>
+
+<div class="main" data-view="chat">
 
   <!-- ── Sidebar: Progress ──────────────────────────────────────────────── -->
-  <aside class="sidebar">
+  <aside class="sidebar" aria-label="Progress and syllabus">
     <div class="sidebar-section">
       <div class="sidebar-title">Progress</div>
       <div class="progress-ring-wrap">
@@ -659,7 +712,7 @@
           <text class="ring-label" x="24" y="24" id="ring-label">0%</text>
         </svg>
         <div class="progress-meta">
-          <div class="pm-val" id="topics-done">0/28</div>
+          <div class="pm-val" id="topics-done">0/—</div>
           <div class="pm-lbl">topics done</div>
         </div>
       </div>
@@ -691,7 +744,7 @@
 
   <!-- ── Chat Panel ────────────────────────────────────────────────────── -->
   <div class="chat-panel">
-    <div class="messages" id="messages">
+    <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation">
       <div class="msg assistant welcome-msg">
         <div class="msg-avatar">⚙</div>
         <div class="msg-body">
@@ -729,18 +782,19 @@ Where would you like to start? 🚀</div>
       <div class="input-wrap">
         <textarea
           id="input"
+          aria-label="Message"
           placeholder="Ask anything — learn, practice, or start an interview..."
           rows="1"
           onkeydown="handleKey(event)"
           oninput="autoResize(this)"
         ></textarea>
       </div>
-      <button class="send-btn" id="send-btn" onclick="sendMessage()">➤</button>
+      <button class="send-btn" id="send-btn" aria-label="Send message" onclick="sendMessage()">➤</button>
     </div>
   </div>
 
   <!-- ── Trace Panel ────────────────────────────────────────────────────── -->
-  <div class="trace-panel">
+  <div class="trace-panel" aria-label="Pipeline trace">
     <div class="trace-header">
       <div class="trace-title">
         <div class="trace-live-dot"></div>
@@ -764,76 +818,52 @@ Where would you like to start? 🚀</div>
 let sessionId   = localStorage.getItem('mentor_session_id') || null;
 let traceEvents = [];
 
-// ── UPDATED: 28-topic syllabus across 5 levels ────────────────────────────────
-const SYLLABUS = [
-  // Level 1 — Foundations (5 topics)
-  { level: "Level 1 — Foundations",              topic: "Client-Server Model & HTTP" },
-  { level: "Level 1 — Foundations",              topic: "APIs — REST, GraphQL, gRPC" },
-  { level: "Level 1 — Foundations",              topic: "Databases — SQL vs NoSQL" },
-  { level: "Level 1 — Foundations",              topic: "DNS & How the Internet Works" },
-  { level: "Level 1 — Foundations",              topic: "Proxies & Reverse Proxies" },
+// ── Syllabus: loaded from the backend so names always match the tutor ────────
+let SYLLABUS = [];
+let TOTAL_TOPICS = 0;
+let lastProgress = { completed: [], current: "" };
 
-  // Level 2 — Scaling Basics (5 topics)
-  { level: "Level 2 — Scaling Basics",           topic: "Caching (Redis, CDN)" },
-  { level: "Level 2 — Scaling Basics",           topic: "Load Balancing" },
-  { level: "Level 2 — Scaling Basics",           topic: "Message Queues (Kafka, RabbitMQ)" },
-  { level: "Level 2 — Scaling Basics",           topic: "Rate Limiting" },
-  { level: "Level 2 — Scaling Basics",           topic: "Horizontal vs Vertical Scaling" },
-
-  // Level 3 — Distributed Systems (5 topics)
-  { level: "Level 3 — Distributed Systems",      topic: "CAP Theorem" },
-  { level: "Level 3 — Distributed Systems",      topic: "Sharding & Partitioning" },
-  { level: "Level 3 — Distributed Systems",      topic: "Replication & Consistency" },
-  { level: "Level 3 — Distributed Systems",      topic: "Consistent Hashing" },
-  { level: "Level 3 — Distributed Systems",      topic: "Saga Pattern & Distributed Txns" },
-
-  // Level 4 — Infrastructure & Reliability (5 topics)
-  { level: "Level 4 — Infrastructure",           topic: "SQL & NoSQL Deep Dive" },
-  { level: "Level 4 — Infrastructure",           topic: "Blob Storage & Object Stores" },
-  { level: "Level 4 — Infrastructure",           topic: "Search Systems (Elasticsearch)" },
-  { level: "Level 4 — Infrastructure",           topic: "Monitoring, Logging & Alerting" },
-  { level: "Level 4 — Infrastructure",           topic: "CI/CD & Deployment Strategies" },
-
-  // Level 5 — Real Systems (8 topics)
-  { level: "Level 5 — Real Systems",             topic: "Design a URL Shortener" },
-  { level: "Level 5 — Real Systems",             topic: "Design Twitter Feed" },
-  { level: "Level 5 — Real Systems",             topic: "Design Netflix" },
-  { level: "Level 5 — Real Systems",             topic: "Design a Rate Limiter" },
-  { level: "Level 5 — Real Systems",             topic: "Design a Notification Service" },
-  { level: "Level 5 — Real Systems",             topic: "Design WhatsApp" },
-  { level: "Level 5 — Real Systems",             topic: "Design Google Drive" },
-  { level: "Level 5 — Real Systems",             topic: "Design Autocomplete / Typeahead" },
-];
-
-const TOTAL_TOPICS = SYLLABUS.length; // 28
+async function loadSyllabus() {
+  try {
+    const res  = await fetch("/syllabus");
+    const data = await res.json();
+    SYLLABUS     = data.topics || [];
+    TOTAL_TOPICS = data.total_topics || SYLLABUS.length;
+    document.getElementById("topics-done").textContent = `0/${TOTAL_TOPICS}`;
+    renderSyllabus(lastProgress.completed, lastProgress.current);
+  } catch (e) {
+    document.getElementById("syllabus-list").textContent = "Could not load the syllabus.";
+  }
+}
 
 // ── Syllabus Sidebar ───────────────────────────────────────────────────────────
 function renderSyllabus(completedList = [], currentTopic = "") {
+  lastProgress = { completed: completedList, current: currentTopic };
   const el = document.getElementById("syllabus-list");
   let lastLevel = "";
   el.innerHTML = SYLLABUS.map((item, i) => {
     let header = "";
     if (item.level !== lastLevel) {
       lastLevel = item.level;
-      header = `<div class="syllabus-level">${item.level}</div>`;
+      header = `<div class="syllabus-level">${escText(item.level)}</div>`;
     }
     const isDone   = completedList.includes(item.topic);
     const isActive = item.topic === currentTopic;
     const cls = isDone ? "done" : isActive ? "active" : "";
     return `${header}<div class="syllabus-item ${cls}">
       <div class="si-dot"></div>
-      <span>${item.topic}</span>
+      <span>${escText(item.topic)}</span>
     </div>`;
   }).join("");
 }
 
-renderSyllabus();
+loadSyllabus();
 
 // ── Progress Update ────────────────────────────────────────────────────────────
 function updateProgress(progress) {
   if (!progress) return;
   const done  = (progress.topics_completed_list || []).length || progress.topics_completed || 0;
-  const total = progress.total_topics || TOTAL_TOPICS;
+  const total = progress.total_topics || TOTAL_TOPICS || 1;
   const pct   = Math.round((done / total) * 100);
   const circ  = 2 * Math.PI * 20;
 
@@ -967,7 +997,7 @@ function appendMessage(role, content, agent = "supervisor") {
     <div class="msg-avatar">${avatar}</div>
     <div class="msg-body">
       <div class="msg-meta">${tag}<span>${timestamp()}</span></div>
-      <div class="msg-bubble">${escHtml(content)}</div>
+      <div class="msg-bubble${isUser ? "" : " md"}">${isUser ? escText(content).replace(/\n/g, "<br/>") : renderMarkdown(content)}</div>
     </div>`;
   feed.appendChild(div);
   feed.scrollTop = feed.scrollHeight;
@@ -994,13 +1024,45 @@ function removeTyping() {
   document.getElementById("typing-indicator")?.remove();
 }
 
-function escHtml(str) {
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
+function escText(str) {
+  return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+// Small, safe markdown subset: everything is HTML-escaped FIRST, then only
+// known patterns are turned into tags (so model output can never inject HTML).
+function inlineMd(t) {
+  return t
+    .replace(/`([^`\n]+)`/g, "<code>$1</code>")
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/\n/g, "<br/>");
+    .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>");
+}
+
+function renderMarkdown(src) {
+  const parts = escText(src).split(/```[a-zA-Z0-9_-]*\n?/);   // odd parts are code blocks
+  return parts.map((part, i) => {
+    if (i % 2 === 1) return `<pre><code>${part.replace(/\n$/, "")}</code></pre>`;
+    const out = [];
+    let list = null;                                          // "ul" | "ol" | null
+    const closeList = () => { if (list) { out.push(`</${list}>`); list = null; } };
+    for (const line of part.split("\n")) {
+      let m;
+      if ((m = line.match(/^\s*(#{1,4})\s+(.*)$/))) {
+        closeList(); out.push(`<div class="md-h">${inlineMd(m[2])}</div>`);
+      } else if ((m = line.match(/^\s*[-*•]\s+(.*)$/))) {
+        if (list !== "ul") { closeList(); out.push("<ul>"); list = "ul"; }
+        out.push(`<li>${inlineMd(m[1])}</li>`);
+      } else if ((m = line.match(/^\s*\d+[.)]\s+(.*)$/))) {
+        if (list !== "ol") { closeList(); out.push("<ol>"); list = "ol"; }
+        out.push(`<li>${inlineMd(m[1])}</li>`);
+      } else if (line.trim() === "") {
+        closeList(); out.push('<div class="md-gap"></div>');
+      } else {
+        closeList(); out.push(`<div>${inlineMd(line)}</div>`);
+      }
+    }
+    closeList();
+    return out.join("");
+  }).join("");
 }
 
 async function sendMessage() {
@@ -1091,6 +1153,12 @@ async function resetSession() {
   });
 }
 
+function setView(view) {
+  document.querySelector(".main").dataset.view = view;
+  document.querySelectorAll(".mobile-tabs button").forEach(b =>
+    b.setAttribute("aria-selected", String(b.dataset.view === view)));
+}
+
 function handleKey(e) {
   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
 }
@@ -1107,6 +1175,16 @@ if (sessionId) {
     .then(data => updateProgress(data))
     .catch(() => {});
   updateBadges("supervisor", "ready", sessionId);
+
+  // Show the earlier conversation again after a page reload / server restart
+  fetch(`/history/${sessionId}`)
+    .then(r => (r.ok ? r.json() : null))
+    .then(data => {
+      if (!data || !data.history.length) return;
+      document.getElementById("messages").innerHTML = "";
+      data.history.forEach(m => appendMessage(m.role, m.content));
+    })
+    .catch(() => {});
 }
 </script>
 </body>

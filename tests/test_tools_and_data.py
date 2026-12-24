@@ -6,9 +6,11 @@ from tools.practice_tools import QUESTION_BANK, pick_question, resolve_topic, to
 from tools.tutor_tools import SYLLABUS, TOTAL_TOPICS, get_topic_by_name, tool_suggest_next_topic
 
 
-def test_syllabus_has_28_topics():
-    assert TOTAL_TOPICS == 28
-    assert [t["index"] for t in SYLLABUS] == list(range(28))
+def test_syllabus_is_consistent():
+    assert TOTAL_TOPICS == len(SYLLABUS) == 31
+    assert [t["index"] for t in SYLLABUS] == list(range(TOTAL_TOPICS))
+    names = [t["topic"] for t in SYLLABUS]
+    assert len(set(names)) == len(names)            # no duplicate topics
 
 
 def test_every_syllabus_topic_has_practice_questions():
@@ -18,8 +20,8 @@ def test_every_syllabus_topic_has_practice_questions():
 
 
 def test_topic_lookup_is_forgiving():
-    assert get_topic_by_name("caching")["index"] == 5
-    assert get_topic_by_name("Caching (Redis, CDN)")["index"] == 5
+    assert get_topic_by_name("caching")["topic"] == "Caching (Redis, CDN)"
+    assert get_topic_by_name("Caching (Redis, CDN)")["topic"] == "Caching (Redis, CDN)"
     assert get_topic_by_name("nonsense topic") is None
     assert resolve_topic("saga") == "Distributed Transactions & Saga Pattern"
 
@@ -41,12 +43,12 @@ def test_suggest_next_topic_counts_each_topic_once():
     again = tool_suggest_next_topic.invoke(
         {"current_topic_index": 0, "topics_completed": [first["completed_topic"]]}
     )
-    assert "1/28" in first["display"] and "1/28" in again["display"]
+    assert "1/31" in first["display"] and "1/31" in again["display"]
     assert first["next_index"] == 1
 
 
 def test_suggest_next_topic_at_end_of_syllabus():
-    out = tool_suggest_next_topic.invoke({"current_topic_index": 27, "topics_completed": []})
+    out = tool_suggest_next_topic.invoke({"current_topic_index": TOTAL_TOPICS - 1, "topics_completed": []})
     assert out["syllabus_finished"] is True and out["next_topic"] is None
 
 

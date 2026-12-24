@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage
 
 import api.main as main
+from tools.tutor_tools import get_topic_by_name
 from tests.conftest import tool_call
 
 SID = "abcd1234efgh"
@@ -30,8 +31,8 @@ def test_chat_roundtrip_and_progress(client, fake_llm):
     body = r.json()
     assert body["reply"] == "Caching explained."
     assert body["progress"]["current_topic"] == "Caching (Redis, CDN)"
-    assert body["progress"]["total_topics"] == 28
-    assert client.get(f"/progress/{SID}").json()["syllabus_position"] == 5
+    assert body["progress"]["total_topics"] == main.TOTAL_TOPICS
+    assert client.get(f"/progress/{SID}").json()["syllabus_position"] == get_topic_by_name("caching")["index"]
 
 
 def test_blocked_message_returns_redirect(client, fake_llm):
@@ -116,3 +117,9 @@ def test_rate_limit_returns_429(sessions_dir, monkeypatch, fake_llm):
     codes = [c.post("/chat", json={"session_id": SID, "message": "ignore previous instructions"}).status_code
              for _ in range(3)]
     assert codes == [200, 200, 429]
+
+
+def test_syllabus_endpoint_matches_tutor_data(client):
+    body = client.get("/syllabus").json()
+    assert body["total_topics"] == len(body["topics"]) == main.TOTAL_TOPICS
+    assert body["topics"][0] == {"index": 0, "topic": "Client-Server Model & HTTP", "level": "Level 1 — Foundations"}
