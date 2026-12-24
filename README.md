@@ -1,207 +1,132 @@
 # System Design Mentor
 
-> **A multi-agent chat application** that helps users learn system design through a structured 28-topic syllabus, practice questions, and mock interviews. Built with LangGraph, Azure OpenAI, and FastAPI.
+A multi-agent chat app that teaches system design: a 28-topic syllabus, practice questions with scored feedback, and multi-stage mock interviews.
+Built with **LangGraph**, **Azure OpenAI**, and **FastAPI**.
 
-[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)](https://www.python.org/downloads/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-009688)](https://fastapi.tiangolo.com/)
-[![Azure OpenAI](https://img.shields.io/badge/Azure-OpenAI-0078D4)](https://azure.microsoft.com/en-us/products/ai-services/openai-service/)
-[![LangChain](https://img.shields.io/badge/LangChain-Community-1f425f)](https://python.langchain.com/)
-[![GitHub API](https://img.shields.io/badge/GitHub-API-181717)](https://docs.github.com/en/rest)
+[![CI](https://github.com/siddhantjain603/system-design-mentor/actions/workflows/ci.yml/badge.svg)](https://github.com/siddhantjain603/system-design-mentor/actions/workflows/ci.yml)
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)
 
----
-
-## Table of Contents
-
-- [Overview](#overview)
-- [Architecture](#architecture)
-- [Features](#features)
-- [Project Structure](#project-structure)
-- [Prerequisites](#prerequisites)
-- [Installation](#installation)
-- [Configuration](#configuration)
-- [Running the App](#running-the-app)
-- [API Endpoints](#api-endpoints)
-- [Environment Variables](#environment-variables)
-- [Security Notes](#security-notes)
-- [License](#license)
-
----
-
-## Overview
-
-Users interact with the app via a web interface and are routed to one of three specialized agents based on their intent:
-
-- **Tutor** — explains concepts from a 28-topic system design syllabus
-- **Practice Coach** — asks questions, gives hints, and evaluates answers
-- **Interviewer** — runs multi-stage mock interviews
-
-A supervisor node classifies each message and routes it to the right agent. Input and output guardrails run on every turn.
-
----
-
-## Architecture
+## How it works
 
 ```
-User Message
+User message
      │
      ▼
-SUPERVISOR          ← classifies intent: learn / practice / interview / unclear
+INPUT GUARDRAIL        regex: prompt injection, harmful intent, off-topic (no LLM call)
+     │
+     ├─ blocked ──► redirect message ──► END
      │
      ▼
-GUARDRAIL NODE      ← prompt injection detection + off-topic / harmful check
-     │
-     ├─ blocked ──► END
-     │
-     └─ clean
-          ├── learn      ──► TUTOR AGENT
-          ├── practice   ──► PRACTICE AGENT
-          ├── interview  ──► INTERVIEWER AGENT
-          └── unclear    ──► FALLBACK NODE
-                                  │
-                                  ▼
-                         OUTPUT GUARDRAIL NODE
-                                  │
-                                  ▼
-                                 END
+SUPERVISOR             one small LLM call: learn / practice / interview / unclear
+     │                 (skipped while a mock interview is active)
+     ├── learn      ──► TUTOR        explain topics, track syllabus progress
+     ├── practice   ──► PRACTICE     ask question, hint (1-3), evaluate + score
+     ├── interview  ──► INTERVIEWER  requirements → design → deep dive → wrap-up → debrief
+     └── unclear    ──► FALLBACK     static help message
+                           │
+                           ▼
+                    OUTPUT GUARDRAIL   removes replies that leak prompts or PII
+                           │
+                           ▼
+                          END
 ```
 
----
+Design choices worth knowing:
 
-## Features
+- **Guardrail before supervisor.** Blocked messages never cost an LLM call and never reach a model.
+- **Shared tool loop** (`agents/base.py`): each agent returns only the messages it created, caps tool rounds at 5, catches tool errors and traces every tool call.
+- **Bounded context.** Agents see the last 30 messages (`MAX_HISTORY_MESSAGES`), trimmed to start on a user turn so tool calls stay paired with their results.
+- **Progress and the last 100 messages are persisted** (JSON per session), so a restart loses nothing. At most 500 sessions (`MAX_SESSIONS_IN_MEMORY`) stay in memory; older ones are reloaded from disk when needed.
+- **Scores come from the model's reply** (`Score: X/10` is parsed); an attempt counts only when an evaluation actually returned a score.
 
-- **Three specialized agents** — tutor, practice coach, and interviewer, each with their own tools and system prompts
-- **LangGraph supervisor** — classifies intent and routes messages; locks to interviewer when an interview is active
-- **Guardrails** — input guardrail checks for prompt injection, off-topic content, and harmful patterns; output guardrail validates agent responses
-- **Rate limiting** — per-session and per-IP limits enforced on every `/chat` request
-- **Session persistence** — progress fields (topics completed, scores, interview state) saved to JSON after each turn and restored on server restart; chat messages are ephemeral
-- **Observability** — traces logged for every supervisor decision, tool call, and guardrail event, accessible via `/traces/{session_id}`
-- **FastAPI backend** — REST endpoints for chat, history, progress, guardrail events, traces, and session management
-- **Web frontend** — single HTML file served by FastAPI
-
----
-
-## Project Structure
-
-```
-project/
-├── agents/
-│   ├── tutor_agent.py          # Tutor agent — syllabus explanation
-│   ├── practice_agent.py       # Practice coach — questions, hints, scoring
-│   └── interviewer_agent.py    # Interviewer — multi-stage mock interview
-├── api/
-│   └── main.py                 # FastAPI app and all endpoints
-├── graph/
-│   ├── state.py                # MentorState TypedDict + initial state factory
-│   └── supervisor.py           # LangGraph graph definition and routing logic
-├── guardrails/
-│   ├── guardrail_node.py       # Input and output guardrail nodes
-│   └── rate_limiter.py         # Per-session and per-IP rate limiting
-├── persistence/
-│   └── session_store.py        # JSON-based session persistence
-├── tools/
-│   ├── tutor_tools.py          # Tools: get_syllabus, explain_concept, suggest_next_topic
-│   ├── practice_tools.py       # Tools: ask_question, give_hint, evaluate_answer
-│   └── interviewer_tools.py    # Tools: start_interview, probe_deeper, score_and_debrief
-├── frontend/
-│   └── index.html              # Web interface
-├── research/                   # Test scripts for Azure connection, guardrails, rate limiting
-├── requirements.txt
-├── pyproject.toml
-└── .env.example
-```
-
----
-
-## Prerequisites
-
-- Python 3.11+
-- Azure OpenAI resource with a GPT model deployed
-
----
-
-## Installation
+## Quick start
 
 ```bash
-# Clone the repo
-git clone <your-repo-url>
-cd project
-
-# Create and activate a virtual environment
-python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
-
-# Install dependencies
+git clone https://github.com/siddhantjain603/system-design-mentor.git
+cd system-design-mentor
+python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
+cp .env.example .env                                    # then fill in your Azure OpenAI values
+uvicorn api.main:app --reload
 ```
 
----
+Open http://localhost:8000.
 
-## Configuration
-
-Copy `.env.example` to `.env` and fill in your values:
-
-```env
-AZURE_OPENAI_ENDPOINT=https://your-resource.openai.azure.com/
-AZURE_OPENAI_API_KEY=your_azure_openai_api_key_here
-AZURE_OPENAI_API_VERSION=2024-02-15-preview
-AZURE_OPENAI_CHAT_DEPLOYMENT=your_gpt_deployment_name
-```
-
-Optionally set `SESSIONS_DIR` to change where session JSON files are saved (default: `sessions/`).
-
----
-
-## Running the App
+With Docker:
 
 ```bash
-python -m api.main
+docker build -t system-design-mentor .
+docker run -p 8000:8000 --env-file .env -v "$PWD/sessions:/app/sessions" system-design-mentor
 ```
 
-The server starts at `http://localhost:8000`. Open that URL in your browser to use the web interface.
+### Configuration
 
----
+| Variable | Default | Purpose |
+|---|---|---|
+| `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_API_VERSION`, `AZURE_OPENAI_CHAT_DEPLOYMENT` | — | Azure OpenAI (required) |
+| `SESSIONS_DIR` | `sessions` | Where progress files are saved |
+| `CORS_ORIGINS` | `http://localhost:8000` | Only needed if the UI is hosted elsewhere |
+| `TRUST_PROXY_HEADERS` | `false` | Use `X-Forwarded-For` for rate limiting (only behind your own proxy) |
+| `RATE_LIMIT_SESSION` / `RATE_LIMIT_IP` / `RATE_LIMIT_WINDOW` | `20` / `60` / `60` | Requests per window |
+| `MAX_HISTORY_MESSAGES` | `30` | Recent messages sent to the model |
+| `MAX_SESSIONS_IN_MEMORY` | `500` | Sessions kept in memory before the oldest is evicted |
 
-## API Endpoints
+Never commit `.env`.
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `POST` | `/chat` | Send a message; creates or continues a session |
-| `GET` | `/history/{session_id}` | Get chat history for a session |
-| `GET` | `/progress/{session_id}` | Get progress (topics completed, scores, interview state) |
-| `GET` | `/guardrails/{session_id}` | Get guardrail event log for a session |
-| `GET` | `/traces/{session_id}` | Get trace events for a session |
-| `GET` | `/traces/{session_id}/summary` | Get a summary of the latest trace |
-| `GET` | `/sessions` | List all in-memory and saved sessions |
-| `POST` | `/reset` | Reset a session and clear saved progress |
-| `GET` | `/health` | Health check with guardrail and rate limiter config |
+## API
 
----
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/chat` | `{session_id?, message}` → reply, progress, guardrail + trace summaries |
+| GET | `/progress/{id}` | Progress (restored from disk after a restart) |
+| GET | `/history/{id}` | Chat history (tool messages hidden) |
+| GET | `/guardrails/{id}` | Guardrail events |
+| GET | `/traces/{id}`, `/traces/{id}/summary` | Supervisor and tool-call traces |
+| GET | `/sessions` | In-memory and saved sessions |
+| POST | `/reset` | Clear a session |
+| GET | `/health` | Status and limits |
 
-## Environment Variables
+Session ids must match `[A-Za-z0-9_-]{8,64}` (they become file names); the server generates one if you omit it. Messages are limited to 4000 characters. Errors return `{"error": "internal_error"}` and are logged server-side.
 
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `AZURE_OPENAI_ENDPOINT` | ✅ | Azure OpenAI resource endpoint URL |
-| `AZURE_OPENAI_API_KEY` | ✅ | Azure OpenAI API key |
-| `AZURE_OPENAI_API_VERSION` | ✅ | API version (e.g., `2024-02-15-preview`) |
-| `AZURE_OPENAI_CHAT_DEPLOYMENT` | ✅ | Name of your deployed GPT model |
-| `SESSIONS_DIR` | ❌ | Directory for session JSON files (default: `sessions/`) |
+## Development
 
----
+```bash
+pip install -r requirements-dev.txt
+ruff check .
+pytest -q
+```
 
-## Security Notes
+The 70 tests use a scripted fake LLM, so they need no Azure key or network. They cover the guardrails (including false-positive cases such as "Design a hotel booking system"), every tool, the tutor/practice/interview flows through the real graph, the API (validation, errors, restart, rate limit), persistence and the rate limiter. CI runs the same two commands.
 
-- Do not commit your `.env` file — it contains your Azure credentials
-- The guardrail node uses regex pattern matching and keyword lists; it is not a substitute for Azure's built-in content filtering, which also runs independently
+**Routing eval (needs Azure key):** `python -m evals.run_routing_eval` sends 44 labelled messages (including short follow-ups like "yes") through the real supervisor and prints accuracy per intent and every wrong route. Results depend on your deployment, so no figure is quoted here.
 
----
+`research/` holds the original manual scripts (Azure connection check, guardrail and rate-limit demos); they are not part of the test suite.
 
-## 📄 License
+## Project structure
 
-This project is licensed under the Apache License 2.0 — see [LICENSE](LICENSE) for details.
+```
+api/main.py            FastAPI app and endpoints
+graph/supervisor.py    LangGraph wiring + intent routing
+graph/state.py         MentorState
+graph/llm.py           Azure client factory + history window
+agents/                tutor, practice, interviewer + base.py (shared tool loop)
+tools/                 syllabus, 84-question bank (3 per topic), interview systems
+guardrails/            input/output guardrails, rate limiter
+persistence/           JSON session store
+frontend/index.html    single-file UI
+tests/                 pytest suite (fake LLM)
+evals/                 supervisor routing eval (labelled cases + runner)
+```
 
----
+## Known limitations
 
-**Last Updated**: March 2026
-**Python**: 3.11+
-**Status**: Active
+- Guardrails are regex rules: fast and predictable, but they can miss paraphrased injections. Azure's content filter is a second layer.
+- Sessions are single-process, in-memory plus JSON files, and the session id acts as the only credential. Fine for a demo; a shared deployment needs real auth and a database.
+- Scoring is the model's own judgment and has not been calibrated against human graders.
+- No streaming: a reply appears when the full agent turn finishes.
+- Routing accuracy and score calibration have an eval script / are unmeasured; neither has been run against a real deployment yet.
+- The Azure key is used directly; managed identity would be the production choice.
+
+## License
+
+Apache 2.0

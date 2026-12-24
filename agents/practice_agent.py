@@ -1,33 +1,18 @@
-import os
-from dotenv import load_dotenv
-from langchain_openai import AzureChatOpenAI
-from langchain_core.messages import SystemMessage, ToolMessage
+import re
+from typing import Optional
 
-from tools.practice_tools import (
-    tool_ask_practice_question,
-    tool_give_hint,
-    tool_evaluate_answer,
-)
+from langchain_core.messages import AIMessage, HumanMessage
+
+from agents.base import run_tool_loop
 from graph.state import MentorState
-
-load_dotenv()
-
-# ── LLM Setup ─────────────────────────────────────────────────────────────────
-
-def get_llm():
-    return AzureChatOpenAI(
-        azure_endpoint=os.getenv("AZURE_OPENAI_ENDPOINT"),
-        api_key=os.getenv("AZURE_OPENAI_API_KEY"),
-        api_version=os.getenv("AZURE_OPENAI_API_VERSION"),
-        azure_deployment=os.getenv("AZURE_OPENAI_CHAT_DEPLOYMENT"),
-        temperature=0.5,
-    )
-
-# ── Tools ─────────────────────────────────────────────────────────────────────
+from tools.practice_tools import (
+    pick_question,
+    tool_ask_practice_question,
+    tool_evaluate_answer,
+    tool_give_hint,
+)
 
 PRACTICE_TOOLS = [tool_ask_practice_question, tool_give_hint, tool_evaluate_answer]
-
-# ── System Prompt ──────────────────────────────────────────────────────────────
 
 PRACTICE_SYSTEM_PROMPT = """
 You are a System Design Practice Coach helping a beginner test and reinforce
@@ -50,83 +35,92 @@ Important rules:
 - If score < 5, recommend revisiting the topic before moving on
 - If score >= 8, enthusiastically suggest moving to the next topic
 - Always end evaluation with a clear next action for the user
+- Always write the score exactly as "Score: X/10"
 """.strip()
 
+_SCORE_RE = re.compile(r"score\W{0,6}(\d+(?:\.\d+)?)\s*/\s*10", re.IGNORECASE)
 
-# ── Practice Agent Node ────────────────────────────────────────────────────────
 
-def practice_agent(state: MentorState) -> MentorState:
+def extract_score(text: str) -> Optional[float]:
+    """Pull 'Score: 7/10' out of the model's evaluation. None if not found."""
+    match = _SCORE_RE.search(text or "")
+    if not match:
+        return None
+    value = float(match.group(1))
+    return value if 0 <= value <= 10 else None
+
+
+def practice_agent(state: MentorState) -> dict:
     """
     LangGraph node for the Practice Agent.
-    Handles Q&A practice, hints, and answer evaluation.
+    Tracks the current question, hint level and the running score.
     """
-    llm = get_llm()
-    llm_with_tools = llm.bind_tools(PRACTICE_TOOLS)
+    question = state.get("practice_question")
+    hint_level = state.get("current_hint_level", 0)
+    attempted = state.get("questions_attempted", 0)
+    evaluated = False
 
-    messages = [SystemMessage(content=PRACTICE_SYSTEM_PROMPT)] + state["messages"]
+    last_human = next(
+        (m.content for m in reversed(state["messages"]) if isinstance(m, HumanMessage)), ""
+    )
+    topic_default = state.get("current_topic") or ""
 
-    # ── First LLM call ─────────────────────────────────────────────────────────
-    response = llm_with_tools.invoke(messages)
-    messages.append(response)
+    def dispatch(name: str, args: dict):
+        nonlocal question, hint_level, evaluated
 
-    # ── Tool execution loop ────────────────────────────────────────────────────
-    last_score = state.get("last_evaluation_score", 0)
-    hint_count = state.get("hint_count", 0)
+        if name == "tool_ask_practice_question":
+            topic = args.get("topic") or topic_default
+            index = args.get("question_index", attempted)
+            picked = pick_question(topic, index)
+            if picked:
+                question = picked[1]   # remember the real question text
+                hint_level = 0         # new question -> hints start over
+            return tool_ask_practice_question.invoke({"topic": topic, "question_index": index})
 
-    while response.tool_calls:
-        for tool_call in response.tool_calls:
-            tool_name = tool_call["name"]
-            tool_args = tool_call["args"]
+        if name == "tool_give_hint":
+            hint_level = min(hint_level + 1, 3)
+            return tool_give_hint.invoke({
+                "topic": args.get("topic") or topic_default,
+                "question": args.get("question") or question or "",
+                "hint_number": hint_level,
+            })
 
-            if tool_name == "tool_ask_practice_question":
-                tool_result = tool_ask_practice_question.invoke({
-                    "topic": tool_args.get("topic", state.get("current_topic", "")),
-                    "question_index": tool_args.get("question_index", 0),
-                })
-                # Store question in state
-                state["practice_question"] = tool_args.get("topic", "")
+        if name == "tool_evaluate_answer":
+            evaluated = True
+            return tool_evaluate_answer.invoke({
+                "topic": args.get("topic") or topic_default,
+                "question": args.get("question") or question or "",
+                "user_answer": args.get("user_answer") or last_human,
+            })
 
-            elif tool_name == "tool_give_hint":
-                hint_count += 1
-                tool_result = tool_give_hint.invoke({
-                    "topic": tool_args.get("topic", state.get("current_topic", "")),
-                    "question": tool_args.get("question", state.get("practice_question", "")),
-                    "hint_number": hint_count,
-                })
+        return f"Unknown tool: {name}"
 
-            elif tool_name == "tool_evaluate_answer":
-                tool_result = tool_evaluate_answer.invoke({
-                    "topic": tool_args.get("topic", state.get("current_topic", "")),
-                    "question": tool_args.get("question", state.get("practice_question", "")),
-                    "user_answer": tool_args.get("user_answer", state.get("user_input", "")),
-                })
-                # Try to extract score from result (score is set by LLM in response)
-                last_score = state.get("last_evaluation_score", 5)
-
-            else:
-                tool_result = f"Unknown tool: {tool_name}"
-
-            messages.append(
-                ToolMessage(content=str(tool_result), tool_call_id=tool_call["id"])
-            )
-
-        response = llm_with_tools.invoke(messages)
-        messages.append(response)
-
-    # ── Update cumulative progress ─────────────────────────────────────────────
-    total_score = state.get("total_practice_score", 0) + last_score
-    total_attempted = state.get("total_questions_attempted", 0) + (
-        1 if any(tc["name"] == "tool_evaluate_answer" for tc in
-                 [c for m in messages if hasattr(m, "tool_calls")
-                  for c in (m.tool_calls or [])]) else 0
+    new_messages, traces = run_tool_loop(
+        agent="practice",
+        state=state,
+        system_prompt=PRACTICE_SYSTEM_PROMPT,
+        tools=PRACTICE_TOOLS,
+        temperature=0.5,
+        dispatch=dispatch,
     )
 
-    return {
-        **state,
-        "messages": messages,
-        "current_agent": "practice",
-        "hint_count": hint_count,
-        "last_evaluation_score": last_score,
-        "total_practice_score": total_score,
-        "total_questions_attempted": total_attempted,
+    update = {
+        "messages": new_messages,
+        "traces": traces,
+        "practice_question": question,
+        "current_hint_level": hint_level,
     }
+
+    # Count an attempt only when the answer was evaluated AND a score came back.
+    if evaluated:
+        final_text = next(
+            (m.content for m in reversed(new_messages) if isinstance(m, AIMessage) and m.content),
+            "",
+        )
+        score = extract_score(final_text)
+        if score is not None:
+            update["total_practice_score"] = state.get("total_practice_score", 0.0) + score
+            update["questions_attempted"] = attempted + 1
+            update["current_hint_level"] = 0
+
+    return update

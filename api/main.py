@@ -1,34 +1,55 @@
+import logging
+import os
 import time
 import uuid
-import logging
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
-from pydantic import BaseModel
-from typing import Optional
+from pathlib import Path as FilePath
+from typing import Annotated, Optional
 
+from fastapi import FastAPI, HTTPException, Path, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from langchain_core.messages import AIMessage, HumanMessage
+from pydantic import BaseModel, Field
+
+from graph.state import MentorState, get_initial_state
 from graph.supervisor import app_graph
-from graph.state import get_initial_state, MentorState
 from guardrails.rate_limiter import RateLimiter
 from persistence.session_store import (
-    save_session,
-    load_session,
+    SESSION_ID_PATTERN,
+    SESSIONS_DIR,
     delete_session,
     list_saved_sessions,
+    load_session,
+    save_session,
 )
+from tools.tutor_tools import TOTAL_TOPICS
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="System Design Mentor", version="3.0.0")
 
+# The bundled frontend is served by this app (same origin), so CORS is only
+# needed if you host the UI elsewhere: set CORS_ORIGINS="https://my-ui.example".
+_cors_origins = [
+    o.strip()
+    for o in os.getenv(
+        "CORS_ORIGINS", "http://localhost:8000,http://127.0.0.1:8000"
+    ).split(",")
+    if o.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_cors_origins,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
 )
+
+# Set TRUST_PROXY_HEADERS=true only behind a reverse proxy you control, so the
+# rate limiter sees the real client IP instead of the proxy's.
+TRUST_PROXY_HEADERS = os.getenv("TRUST_PROXY_HEADERS", "false").lower() == "true"
 
 # ---------------------------------------------------------------------------
 # In-memory stores
@@ -42,18 +63,34 @@ limiter = RateLimiter()
 # Request / Response models
 # ---------------------------------------------------------------------------
 
+SessionId = Annotated[str, Path(pattern=SESSION_ID_PATTERN)]
+
+
 class ChatRequest(BaseModel):
-    session_id: Optional[str] = None
-    message: str
+    session_id: Optional[str] = Field(default=None, pattern=SESSION_ID_PATTERN)
+    message: str = Field(min_length=1, max_length=4000)
 
 
 class ResetRequest(BaseModel):
-    session_id: str
+    session_id: str = Field(pattern=SESSION_ID_PATTERN)
 
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+MAX_SESSIONS_IN_MEMORY = int(os.getenv("MAX_SESSIONS_IN_MEMORY", "500"))
+
+
+def _remember(session_id: str, state: MentorState) -> MentorState:
+    """Keep a session in memory, evicting the oldest if over the cap.
+    Evicted sessions are not lost: progress and messages are on disk."""
+    sessions.pop(session_id, None)          # re-insert = most recently used
+    sessions[session_id] = state
+    while len(sessions) > MAX_SESSIONS_IN_MEMORY:
+        sessions.pop(next(iter(sessions)))
+    return state
+
 
 def _get_or_create_session(session_id: str) -> MentorState:
     """
@@ -61,19 +98,24 @@ def _get_or_create_session(session_id: str) -> MentorState:
     Priority: in-memory > saved JSON > new session
     """
     if session_id in sessions:
-        return sessions[session_id]
+        return _remember(session_id, sessions[session_id])
 
     # Try to restore from disk
     restored = load_session(session_id)
     if restored:
-        sessions[session_id] = restored
         logger.info(f"Restored session {session_id[:8]} from disk")
-        return restored
+        return _remember(session_id, restored)
 
     # Brand new session
-    state = get_initial_state(session_id)
-    sessions[session_id] = state
-    return state
+    return _remember(session_id, get_initial_state(session_id))
+
+
+def _client_ip(request: Request) -> str:
+    if TRUST_PROXY_HEADERS:
+        forwarded = request.headers.get("x-forwarded-for", "")
+        if forwarded:
+            return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
 
 
 def _build_progress(state: MentorState) -> dict:
@@ -85,7 +127,7 @@ def _build_progress(state: MentorState) -> dict:
     return {
         "topics_completed": len(completed_list),        # int — for ring %
         "topics_completed_list": completed_list,         # list — for green ticks
-        "total_topics": 28,                              # drives X/28 display
+        "total_topics": TOTAL_TOPICS,                    # drives X/28 display
         "current_topic": state.get("current_topic", ""),
         "syllabus_position": state.get("syllabus_position", 0),
         "total_practice_score": total_score,
@@ -138,24 +180,22 @@ def _build_trace_summary(state: MentorState) -> dict:
 async def chat(request: Request, body: ChatRequest):
     # ── Rate limiting ─────────────────────────────────────────────────────
     session_id = body.session_id or str(uuid.uuid4())
-    client_ip  = request.client.host if request.client else "unknown"
+    client_ip  = _client_ip(request)
     limiter.check(session_id=session_id, ip=client_ip)
 
     # ── Session: load from memory or disk ─────────────────────────────────
     state = _get_or_create_session(session_id)
 
-    # ── Append user message ───────────────────────────────────────────────
-    from langchain_core.messages import HumanMessage
-    state["messages"] = state["messages"] + [HumanMessage(content=body.message)]
+    # Build the input for this turn without touching the stored state, so a
+    # failed turn leaves the conversation exactly as it was.
+    turn_input = {**state, "messages": state["messages"] + [HumanMessage(content=body.message)]}
 
-    # ── Run LangGraph ─────────────────────────────────────────────────────
+    # ── Run LangGraph (sync, so run it in a worker thread, not the event loop)
     start = time.time()
     try:
-        result = app_graph.invoke(state)
-        sessions[session_id] = result
-
-        # ✅ Persist progress to disk after every successful response
-        save_session(session_id, result)
+        result = await run_in_threadpool(app_graph.invoke, turn_input)
+        _remember(session_id, result)
+        save_session(session_id, result)   # persist progress after every turn
 
     except Exception as e:
         error_str = str(e)
@@ -165,13 +205,10 @@ async def chat(request: Request, body: ChatRequest):
                 "learn and practice **system design** — try asking me to explain a concept, "
                 "give you a practice question, or start a mock interview! 🏗️"
             )
-            state["messages"] = state["messages"][:-1]
-            sessions[session_id] = state
-            elapsed = round((time.time() - start) * 1000, 2)
             return {
                 "session_id": session_id,
                 "reply": redirect,
-                "elapsed_ms": elapsed,
+                "elapsed_ms": round((time.time() - start) * 1000, 2),
                 "guardrail_summary": {
                     "blocked": True,
                     "violation_type": "azure_content_filter",
@@ -182,14 +219,19 @@ async def chat(request: Request, body: ChatRequest):
                 "rate_limit": limiter.get_stats(session_id=session_id, ip=client_ip),
                 "progress": _build_progress(state),
             }
-        raise HTTPException(status_code=500, detail={"error": error_str, "session_id": session_id})
+        # Log the details; never send raw exception text (it can contain
+        # endpoints or deployment names) to the client.
+        logger.exception("chat failed for session %s", session_id[:8])
+        raise HTTPException(
+            status_code=500,
+            detail={"error": "internal_error", "session_id": session_id},
+        )
 
     elapsed = round((time.time() - start) * 1000, 2)
 
-    from langchain_core.messages import AIMessage
-    ai_messages    = [m for m in result["messages"] if isinstance(m, AIMessage)]
+    ai_messages     = [m for m in result["messages"] if isinstance(m, AIMessage) and m.content]
     assistant_reply = ai_messages[-1].content if ai_messages else ""
-    rate_stats     = limiter.get_stats(session_id=session_id, ip=client_ip)
+    rate_stats      = limiter.get_stats(session_id=session_id, ip=client_ip)
 
     return {
         "session_id":       session_id,
@@ -209,7 +251,7 @@ async def chat(request: Request, body: ChatRequest):
 
 
 @app.get("/guardrails/{session_id}")
-async def get_guardrail_events(session_id: str):
+async def get_guardrail_events(session_id: SessionId):
     if session_id not in sessions:
         raise HTTPException(status_code=404, detail="Session not found")
     state        = sessions[session_id]
@@ -225,7 +267,7 @@ async def get_guardrail_events(session_id: str):
 
 
 @app.get("/traces/{session_id}")
-async def get_traces(session_id: str, limit: int = 60):
+async def get_traces(session_id: SessionId, limit: int = 60):
     if session_id not in sessions:
         raise HTTPException(status_code=404, detail="Session not found")
     state  = sessions[session_id]
@@ -252,14 +294,14 @@ async def get_traces(session_id: str, limit: int = 60):
 
 
 @app.get("/traces/{session_id}/summary")
-async def get_trace_summary(session_id: str):
+async def get_trace_summary(session_id: SessionId):
     if session_id not in sessions:
         raise HTTPException(status_code=404, detail="Session not found")
     return _build_trace_summary(sessions[session_id])
 
 
 @app.get("/progress/{session_id}")
-async def get_progress(session_id: str):
+async def get_progress(session_id: SessionId):
     """
     Returns progress for a session — works even if the server was just restarted,
     by loading from disk if not in memory.
@@ -269,16 +311,21 @@ async def get_progress(session_id: str):
 
 
 @app.get("/history/{session_id}")
-async def get_history(session_id: str):
-    if session_id not in sessions:
+async def get_history(session_id: SessionId):
+    """
+    Chat history. Progress and the last 100 messages are saved to disk, so
+    both survive a server restart.
+    """
+    if session_id not in sessions and load_session(session_id) is None:
         raise HTTPException(status_code=404, detail="Session not found")
-    from langchain_core.messages import HumanMessage, AIMessage
-    messages = sessions[session_id].get("messages", [])
+    messages = _get_or_create_session(session_id).get("messages", [])
     return {
         "session_id": session_id,
         "history": [
             {"role": "user" if isinstance(m, HumanMessage) else "assistant", "content": m.content}
             for m in messages
+            # skip tool plumbing: tool results and the AI turns that only call tools
+            if isinstance(m, HumanMessage) or (isinstance(m, AIMessage) and m.content and not m.tool_calls)
         ],
     }
 
@@ -325,7 +372,6 @@ async def reset_session(body: ResetRequest, request: Request):
 
 @app.get("/health")
 async def health():
-    from persistence.session_store import SESSIONS_DIR
     return {
         "status":          "ok",
         "version":         "3.0.0",
@@ -349,11 +395,11 @@ async def health():
 
 
 # ── Static frontend ────────────────────────────────────────────────────────────
-try:
-    app.mount("/static", StaticFiles(directory="frontend"), name="static")
+FRONTEND_DIR = FilePath(__file__).resolve().parent.parent / "frontend"
+
+if FRONTEND_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
 
     @app.get("/")
     async def serve_frontend():
-        return FileResponse("frontend/index.html")
-except Exception:
-    pass
+        return FileResponse(FRONTEND_DIR / "index.html")

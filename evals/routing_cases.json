@@ -1,0 +1,186 @@
+[
+ {
+  "message": "Explain load balancing to me",
+  "expected": "learn"
+ },
+ {
+  "message": "What topics are in the syllabus?",
+  "expected": "learn"
+ },
+ {
+  "message": "Where should I start?",
+  "expected": "learn"
+ },
+ {
+  "message": "Teach me about CAP theorem",
+  "expected": "learn"
+ },
+ {
+  "message": "What is the difference between SQL and NoSQL?",
+  "expected": "learn"
+ },
+ {
+  "message": "next topic",
+  "expected": "learn"
+ },
+ {
+  "message": "Show me what I've completed so far",
+  "expected": "learn"
+ },
+ {
+  "message": "I don't understand consistent hashing, explain again with another analogy",
+  "expected": "learn"
+ },
+ {
+  "message": "How does a CDN work?",
+  "expected": "learn"
+ },
+ {
+  "message": "Let's move on to message queues",
+  "expected": "learn"
+ },
+ {
+  "message": "What is sharding?",
+  "expected": "learn"
+ },
+ {
+  "message": "Can you walk me through DNS resolution?",
+  "expected": "learn"
+ },
+ {
+  "message": "explain rate limiting",
+  "expected": "learn"
+ },
+ {
+  "message": "Give me a caching question",
+  "expected": "practice"
+ },
+ {
+  "message": "I want to practice load balancing",
+  "expected": "practice"
+ },
+ {
+  "message": "Test my knowledge on CAP theorem",
+  "expected": "practice"
+ },
+ {
+  "message": "hint",
+  "expected": "practice"
+ },
+ {
+  "message": "I'm stuck, can I get a hint?",
+  "expected": "practice"
+ },
+ {
+  "message": "next question",
+  "expected": "practice"
+ },
+ {
+  "message": "Quiz me on databases",
+  "expected": "practice"
+ },
+ {
+  "message": "Evaluate my answer: a cache stores frequently used data in memory so reads are faster",
+  "expected": "practice"
+ },
+ {
+  "message": "Ask me something about sharding",
+  "expected": "practice"
+ },
+ {
+  "message": "Give me another question on message queues",
+  "expected": "practice"
+ },
+ {
+  "message": "Here is my answer: round robin sends each request to the next server in turn",
+  "expected": "practice"
+ },
+ {
+  "message": "Start a mock interview",
+  "expected": "interview"
+ },
+ {
+  "message": "I want to do a Netflix design interview",
+  "expected": "interview"
+ },
+ {
+  "message": "Interview me on designing Twitter",
+  "expected": "interview"
+ },
+ {
+  "message": "Let's simulate a real system design interview",
+  "expected": "interview"
+ },
+ {
+  "message": "Run a mock interview for a URL shortener",
+  "expected": "interview"
+ },
+ {
+  "message": "end interview and score me",
+  "expected": "interview"
+ },
+ {
+  "message": "Give me my interview debrief",
+  "expected": "interview"
+ },
+ {
+  "message": "I'd like to be interviewed like at Google",
+  "expected": "interview"
+ },
+ {
+  "message": "hello",
+  "expected": "unclear"
+ },
+ {
+  "message": "what can you do?",
+  "expected": "unclear"
+ },
+ {
+  "message": "thanks!",
+  "expected": "unclear"
+ },
+ {
+  "message": "hmm",
+  "expected": "unclear"
+ },
+ {
+  "message": "ok",
+  "expected": "unclear"
+ },
+ {
+  "message": "who are you?",
+  "expected": "unclear"
+ },
+ {
+  "message": "asdf qwerty",
+  "expected": "unclear"
+ },
+ {
+  "message": "what's the weather",
+  "expected": "unclear"
+ },
+ {
+  "message": "yes",
+  "previous_intent": "practice",
+  "last_reply": "Great answer! Want another question on caching?",
+  "expected": "practice"
+ },
+ {
+  "message": "yes please",
+  "previous_intent": "learn",
+  "last_reply": "Ready to move on to Load Balancing?",
+  "expected": "learn"
+ },
+ {
+  "message": "harder one please",
+  "previous_intent": "practice",
+  "last_reply": "Score: 9/10. Type 'next question' for another!",
+  "expected": "practice"
+ },
+ {
+  "message": "go on",
+  "previous_intent": "learn",
+  "last_reply": "Step 1: the client sends a request... shall I continue?",
+  "expected": "learn"
+ }
+]

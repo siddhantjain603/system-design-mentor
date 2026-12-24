@@ -1,3 +1,5 @@
+from typing import Optional
+
 from langchain_core.tools import tool
 
 # ── Syllabus Definition ────────────────────────────────────────────────────────
@@ -45,10 +47,35 @@ SYLLABUS = [
 TOTAL_TOPICS = len(SYLLABUS)  # 28
 
 
+# ── Helper: resolve topic by name or index ────────────────────────────────────
+
+def get_topic_by_name(name: str) -> Optional[dict]:
+    """
+    Find a syllabus entry from a name the model/user typed.
+    Exact (case-insensitive) match first, then either-way substring match,
+    so both "caching" and "Caching (Redis, CDN)" resolve to the same topic.
+    """
+    if not name:
+        return None
+    needle = name.strip().lower()
+    for item in SYLLABUS:
+        if item["topic"].lower() == needle:
+            return item
+    for item in SYLLABUS:
+        topic = item["topic"].lower()
+        if needle in topic or topic in needle:
+            return item
+    return None
+
+
+def _clamp_index(index: int) -> int:
+    return max(0, min(int(index), TOTAL_TOPICS - 1))
+
+
 # ── Tool 1 : Get Syllabus ──────────────────────────────────────────────────────
 
 @tool
-def tool_get_syllabus(topics_completed: list = []) -> dict:
+def tool_get_syllabus(topics_completed: Optional[list] = None) -> dict:
     """
     Returns the full structured syllabus with completion status per topic.
     Use when the user asks what topics are available, wants an overview,
@@ -57,7 +84,8 @@ def tool_get_syllabus(topics_completed: list = []) -> dict:
     Args:
         topics_completed: List of topic names already finished (from state)
     """
-    lines = ["📚 System Design Syllabus — 28 Topics\n"]
+    topics_completed = topics_completed or []
+    lines = [f"📚 System Design Syllabus — {TOTAL_TOPICS} Topics\n"]
     current_level = ""
     for item in SYLLABUS:
         if item["level"] != current_level:
@@ -90,7 +118,13 @@ def tool_explain_concept(topic: str, current_topic_index: int) -> dict:
         topic: The system design topic to explain (e.g. 'Caching', 'Load Balancing')
         current_topic_index: The 0-based index of this topic in the syllabus
     """
-    previous_topics = [SYLLABUS[i]["topic"] for i in range(current_topic_index) if i < len(SYLLABUS)]
+    # The topic name wins over the index: the model often guesses the index wrong.
+    match = get_topic_by_name(topic)
+    if match:
+        topic, current_topic_index = match["topic"], match["index"]
+    current_topic_index = _clamp_index(current_topic_index)
+
+    previous_topics = [SYLLABUS[i]["topic"] for i in range(current_topic_index)]
     prev_context = (
         f"The user has already covered: {', '.join(previous_topics)}."
         if previous_topics
@@ -126,7 +160,7 @@ End with: "Ready to move on? Type 'practice' to test your knowledge or 'next top
 # ── Tool 3 : Suggest Next Topic ────────────────────────────────────────────────
 
 @tool
-def tool_suggest_next_topic(current_topic_index: int, topics_completed: list) -> dict:
+def tool_suggest_next_topic(current_topic_index: int, topics_completed: Optional[list] = None) -> dict:
     """
     Marks the current topic as completed and suggests the next one.
     Returns next topic info so the agent can update state correctly.
@@ -136,7 +170,13 @@ def tool_suggest_next_topic(current_topic_index: int, topics_completed: list) ->
         current_topic_index: The 0-based index of the topic just completed
         topics_completed: List of topic names the user has already finished
     """
-    current_topic_name = SYLLABUS[current_topic_index]["topic"] if current_topic_index < TOTAL_TOPICS else ""
+    topics_completed = list(topics_completed or [])
+    current_topic_index = _clamp_index(current_topic_index)
+    current_topic_name = SYLLABUS[current_topic_index]["topic"]
+
+    # Count each topic once, even if the user says "next topic" twice.
+    done = set(topics_completed) | {current_topic_name}
+    completed_count = len(done)
     next_index = current_topic_index + 1
 
     if next_index >= TOTAL_TOPICS:
@@ -152,7 +192,6 @@ def tool_suggest_next_topic(current_topic_index: int, topics_completed: list) ->
         }
 
     next_topic = SYLLABUS[next_index]
-    completed_count = len(topics_completed) + 1  # +1 for the one just finished
     progress_bar = "█" * completed_count + "░" * (TOTAL_TOPICS - completed_count)
 
     return {
@@ -167,14 +206,3 @@ def tool_suggest_next_topic(current_topic_index: int, topics_completed: list) ->
         "next_index": next_index,
         "syllabus_finished": False,
     }
-
-
-# ── Helper: resolve topic by name or index ────────────────────────────────────
-
-def get_topic_by_name(name: str) -> dict | None:
-    """Find a syllabus entry by partial name match (case-insensitive)."""
-    name_lower = name.lower()
-    for item in SYLLABUS:
-        if name_lower in item["topic"].lower():
-            return item
-    return None

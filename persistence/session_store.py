@@ -6,7 +6,7 @@ Saves progress after every chat turn, loads it back on server restart.
 
 Designed to be swapped for SQLite/Postgres later — only this file needs changing.
 
-Persisted fields (intentionally excludes raw chat messages to keep files small):
+Persisted fields (plus the last MAX_SAVED_MESSAGES chat messages):
   - topics_completed       list[str]
   - syllabus_position      int
   - current_topic          str
@@ -18,15 +18,23 @@ Persisted fields (intentionally excludes raw chat messages to keep files small):
   - interview_system       str | None
   - interview_exchanges    int
   - interviews_completed   int
+  - practice_question      str | None
+  - current_hint_level     int
+  - messages               last 100 chat messages
   - saved_at               ISO timestamp
 """
 
 import json
 import os
+import re
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
+
+from langchain_core.messages import messages_from_dict, messages_to_dict
+
+from graph.llm import recent_messages
 
 from graph.state import MentorState, get_initial_state
 
@@ -37,6 +45,19 @@ SESSIONS_DIR = Path(os.getenv("SESSIONS_DIR", "sessions"))
 
 # Fields we persist — everything else (messages, traces, guardrail events) is
 # ephemeral and rebuilt fresh each server start.
+# Session ids become file names, so only a safe character set is accepted.
+# (Without this, an id like "../../etc/x" would write outside SESSIONS_DIR.)
+SESSION_ID_PATTERN = r"^[A-Za-z0-9_-]{8,64}$"
+_SESSION_ID_RE = re.compile(SESSION_ID_PATTERN)
+
+
+def is_valid_session_id(session_id: str) -> bool:
+    return bool(session_id) and bool(_SESSION_ID_RE.match(session_id))
+
+
+# Only the most recent messages are saved, so files stay small.
+MAX_SAVED_MESSAGES = 100
+
 PERSIST_FIELDS = [
     "topics_completed",
     "syllabus_position",
@@ -49,12 +70,16 @@ PERSIST_FIELDS = [
     "interview_system",
     "interview_exchanges",
     "interviews_completed",
+    "practice_question",
+    "current_hint_level",
 ]
 
 
 # ── Internal helpers ───────────────────────────────────────────────────────────
 
 def _session_path(session_id: str) -> Path:
+    if not is_valid_session_id(session_id):
+        raise ValueError(f"invalid session id: {session_id!r}")
     return SESSIONS_DIR / f"{session_id}.json"
 
 
@@ -72,6 +97,7 @@ def save_session(session_id: str, state: MentorState) -> None:
     try:
         _ensure_dir()
         payload = {field: state.get(field) for field in PERSIST_FIELDS}
+        payload["messages"] = messages_to_dict(recent_messages(state.get("messages", []), MAX_SAVED_MESSAGES))
         payload["session_id"] = session_id
         payload["saved_at"] = datetime.now(timezone.utc).isoformat()
 
@@ -94,7 +120,10 @@ def load_session(session_id: str) -> Optional[MentorState]:
     Returns a fully initialised MentorState with persisted progress merged in,
     or None if no saved data exists for this session_id.
     """
-    path = _session_path(session_id)
+    try:
+        path = _session_path(session_id)
+    except ValueError:
+        return None
     if not path.exists():
         return None
 
@@ -109,6 +138,11 @@ def load_session(session_id: str) -> Optional[MentorState]:
             if field in payload and payload[field] is not None:
                 state[field] = payload[field]  # type: ignore[literal-required]
 
+        try:
+            state["messages"] = messages_from_dict(payload.get("messages") or [])
+        except Exception as e:  # old file format or damaged messages: keep progress only
+            logger.warning(f"[persistence] could not restore messages for {session_id[:8]}: {e}")
+
         saved_at = payload.get("saved_at", "unknown")
         logger.info(f"[persistence] restored session {session_id[:8]} "
                     f"(saved {saved_at}) — "
@@ -122,8 +156,8 @@ def load_session(session_id: str) -> Optional[MentorState]:
 
 def delete_session(session_id: str) -> None:
     """Remove a session's saved data (called on /reset)."""
-    path = _session_path(session_id)
     try:
+        path = _session_path(session_id)
         if path.exists():
             path.unlink()
             logger.debug(f"[persistence] deleted session {session_id[:8]}")

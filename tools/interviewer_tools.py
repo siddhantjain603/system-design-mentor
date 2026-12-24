@@ -47,6 +47,21 @@ SCORECARD_CATEGORIES = [
 ]
 
 
+def find_system(name: str) -> dict:
+    """
+    Resolve a system name ("twitter", "Design Netflix") to an interview entry.
+    Falls back to the first (beginner) system when nothing matches.
+    """
+    needle = (name or "").strip().lower()
+    if needle:
+        for s in INTERVIEW_SYSTEMS:
+            title = s["name"].lower()
+            bare = title.replace("design ", "").replace("a ", "", 1).strip()
+            if needle == title or needle in title or title in needle or bare in needle:
+                return s
+    return INTERVIEW_SYSTEMS[0]
+
+
 # ── Tool 1 : Start Interview ───────────────────────────────────────────────────
 
 @tool
@@ -59,10 +74,7 @@ def tool_start_interview(system_name: str = "") -> str:
         system_name: Optional name of a system to design. If empty, picks beginner-friendly default.
     """
     # Pick system — default to URL Shortener for beginners
-    system = next(
-        (s for s in INTERVIEW_SYSTEMS if s["name"].lower() == system_name.lower()),
-        INTERVIEW_SYSTEMS[0],  # default: URL Shortener
-    )
+    system = find_system(system_name)
 
     focus = ", ".join(system["focus_areas"])
 
