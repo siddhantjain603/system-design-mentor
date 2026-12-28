@@ -1091,7 +1091,9 @@ async function sendMessage() {
     removeTyping();
 
     if (!res.ok) {
-      appendMessage("assistant", `❌ Error: ${data.detail || "Something went wrong."}`, "supervisor");
+      const d = data.detail;
+      const why = typeof d === "string" ? d : (d && d.message) || "Something went wrong.";
+      appendMessage("assistant", `❌ Error: ${why}`, "supervisor");
     } else {
       sessionId = data.session_id;
       // ✅ FIX 2: Save session ID to localStorage so it survives page reloads & server restarts
