@@ -4,28 +4,59 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>System Design Mentor</title>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=DM+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet"/>
+<script>
+  // Set the theme before the page paints, so there is no flash of the wrong colours.
+  try { document.documentElement.dataset.theme = localStorage.getItem("mentor_theme") || "light"; }
+  catch (e) { document.documentElement.dataset.theme = "light"; }
+</script>
 <style>
   /* ── Reset & Variables ───────────────────────────────────────────── */
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
+  /* Light is the default; the toggle in the header switches to dark and remembers it. */
   :root {
-    --bg:         #0a0c10;
-    --surface:    #0f1117;
-    --surface2:   #161a24;
-    --border:     #1e2435;
-    --border2:    #252d42;
-    --accent:     #00d4ff;
-    --accent2:    #7c3aed;
-    --green:      #00ff88;
-    --yellow:     #ffd60a;
-    --red:        #ff4444;
-    --orange:     #ff8c00;
-    --text:       #e2e8f0;
-    --text-dim:   #64748b;
-    --text-faint: #2d3748;
-    --font-mono:  'JetBrains Mono', monospace;
-    --font-sans:  'Syne', sans-serif;
+    --bg:         #F6F7FC;
+    --surface:    #FFFFFF;
+    --surface2:   #EEF0FA;
+    --border:     #E0E3F3;
+    --border2:    #CDD2EA;
+    --accent:     #5B5CF0;
+    --accent2:    #8B5CF6;
+    --green:      #0F9D8A;
+    --yellow:     #D97706;
+    --red:        #DC2626;
+    --orange:     #D97706;
+    --text:       #1B1F3B;
+    --text-dim:   #5B6389;
+    --text-faint: #8A91B4;
+    --on-accent:  #FFFFFF;
+    --header-bg:  rgba(255,255,255,.85);
+    --user-avatar: #EEF0FA;
+    --font-mono:  'IBM Plex Mono', ui-monospace, monospace;
+    --font-sans:  'Bricolage Grotesque', 'DM Sans', sans-serif;
+    --font-body:  'DM Sans', system-ui, sans-serif;
+    color-scheme: light;
+  }
+
+  :root[data-theme="dark"] {
+    --bg:         #0A0B16;
+    --surface:    #11132A;
+    --surface2:   #171A36;
+    --border:     #23264A;
+    --border2:    #323765;
+    --accent:     #8B8CFF;
+    --accent2:    #C4A1FF;
+    --green:      #5EEAD4;
+    --yellow:     #FFB020;
+    --red:        #FF6B6B;
+    --orange:     #FFB020;
+    --text:       #E7EAF0;
+    --text-dim:   #959CC0;
+    --text-faint: #5D6490;
+    --on-accent:  #0A0B16;
+    --header-bg:  rgba(17,19,42,.85);
+    color-scheme: dark;
   }
 
   html, body { height: 100%; overflow: hidden; }
@@ -33,7 +64,8 @@
   body {
     background: var(--bg);
     color: var(--text);
-    font-family: var(--font-mono);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
     display: flex;
     flex-direction: column;
   }
@@ -94,15 +126,15 @@
   }
 
   .badge-agent {
-    background: rgba(0,212,255,0.08);
-    border-color: rgba(0,212,255,0.3);
+    background: rgba(139,140,255,0.08);
+    border-color: rgba(139,140,255,0.3);
     color: var(--accent);
   }
 
   .badge-intent {
     background: rgba(124,58,237,0.08);
     border-color: rgba(124,58,237,0.3);
-    color: #a78bfa;
+    color: #C4A1FF;
   }
 
   .badge-session {
@@ -250,7 +282,7 @@
   }
 
   .syllabus-item.active {
-    background: rgba(0,212,255,0.08);
+    background: rgba(139,140,255,0.08);
     color: var(--accent);
   }
 
@@ -315,7 +347,7 @@
   }
 
   .msg.assistant .msg-avatar {
-    background: linear-gradient(135deg, #0f2027, #1a2a4a);
+    background: var(--surface2);
     border: 1px solid var(--border2);
   }
 
@@ -340,9 +372,9 @@
     letter-spacing: 0.08em;
   }
 
-  .tag-tutor       { background: rgba(0,212,255,0.12); color: var(--accent); }
+  .tag-tutor       { background: rgba(139,140,255,0.12); color: var(--accent); }
   .tag-practice    { background: rgba(255,214,10,0.12); color: var(--yellow); }
-  .tag-interviewer { background: rgba(124,58,237,0.12); color: #a78bfa; }
+  .tag-interviewer { background: rgba(124,58,237,0.12); color: #C4A1FF; }
   .tag-supervisor  { background: rgba(100,116,139,0.1); color: var(--text-dim); }
 
   .msg-bubble {
@@ -429,7 +461,7 @@
     background: linear-gradient(135deg, var(--accent), #0099cc);
     border: none;
     border-radius: 10px;
-    color: var(--bg);
+    color: var(--on-accent);
     font-size: 18px;
     cursor: pointer;
     display: flex; align-items: center; justify-content: center;
@@ -508,6 +540,7 @@
 
   /* ── Trace Event Cards ───────────────────────────────────────────── */
   .trace-event {
+    flex-shrink: 0;   /* many events must scroll, not squash each card */
     border-radius: 6px;
     border: 1px solid var(--border);
     overflow: hidden;
@@ -579,8 +612,8 @@
   .te-kv .v { color: var(--text); word-break: break-all; line-height: 1.4; }
 
   /* Event type colors */
-  .et-supervisor_decision .te-icon { background: rgba(0,212,255,0.15); color: var(--accent); }
-  .et-supervisor_decision { border-color: rgba(0,212,255,0.2); }
+  .et-supervisor_decision .te-icon { background: rgba(139,140,255,0.15); color: var(--accent); }
+  .et-supervisor_decision { border-color: rgba(139,140,255,0.2); }
   .et-supervisor_decision .te-label { color: var(--accent); }
 
   .et-tool_call .te-icon { background: rgba(255,214,10,0.12); color: var(--yellow); }
@@ -591,9 +624,9 @@
   .et-tool_result { border-color: rgba(0,255,136,0.15); }
   .et-tool_result .te-label { color: var(--green); }
 
-  .et-agent_response .te-icon { background: rgba(124,58,237,0.12); color: #a78bfa; }
+  .et-agent_response .te-icon { background: rgba(124,58,237,0.12); color: #C4A1FF; }
   .et-agent_response { border-color: rgba(124,58,237,0.2); }
-  .et-agent_response .te-label { color: #a78bfa; }
+  .et-agent_response .te-label { color: #C4A1FF; }
 
   .et-user_message .te-icon { background: rgba(100,116,139,0.1); color: var(--text-dim); }
   .et-user_message .te-label { color: var(--text-dim); }
@@ -619,8 +652,8 @@
 
   /* ── Welcome message ─────────────────────────────────────────────── */
   .welcome-msg .msg-bubble {
-    background: linear-gradient(135deg, rgba(0,212,255,0.06), rgba(124,58,237,0.06));
-    border-color: rgba(0,212,255,0.15);
+    background: linear-gradient(135deg, rgba(139,140,255,0.06), rgba(124,58,237,0.06));
+    border-color: rgba(139,140,255,0.15);
   }
 
   /* ── Scrollbar global ────────────────────────────────────────────── */
@@ -674,6 +707,100 @@
     .input-bar { padding: 12px; }
     .msg-body { max-width: calc(100vw - 80px); }
   }
+
+  /* ── Refresh: own palette: indigo + violet, DM Sans body ── */
+  body::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background: radial-gradient(900px 420px at 85% -10%, rgba(139,140,255,.06), transparent 60%),
+                radial-gradient(700px 400px at -10% 10%, rgba(196,161,255,.06), transparent 60%);
+  }
+  header, .main, .mobile-tabs { position: relative; z-index: 1; }
+  header { padding: 14px 28px; background: var(--header-bg); backdrop-filter: blur(8px); }
+  .logo-icon { background: var(--accent); color: var(--on-accent); border-radius: 10px; font-weight: 800; }
+  .logo-text { font-size: 19px; letter-spacing: -0.03em; }
+  .badge { font-family: var(--font-mono); font-size: 11px; padding: 5px 11px; border-radius: 999px; }
+  .badge-intent { background: rgba(196,161,255,.10); border-color: rgba(196,161,255,.35); color: var(--accent2); }
+  .badge-session { font-size: 11px; }
+  .btn-theme { font-size: 15px; width: 36px; height: 34px; border-radius: 999px; cursor: pointer; background: transparent; border: 1px solid var(--border2); color: var(--text-dim); }
+  .btn-theme:hover { color: var(--accent); border-color: var(--accent); }
+  .btn-reset { font-family: var(--font-body); font-size: 13px; padding: 7px 14px; border-radius: 999px; }
+
+  .sidebar { width: 272px; }
+  .sidebar-section { padding: 20px 18px; }
+  .sidebar-title, .trace-title { font-family: var(--font-mono); font-size: 11px; letter-spacing: .14em; color: var(--text-faint); }
+  .progress-ring { width: 60px; height: 60px; }
+  .ring-label { font-size: 10px; font-family: var(--font-mono); }
+  .progress-meta .pm-val { font-family: var(--font-mono); font-size: 22px; }
+  .progress-meta .pm-lbl { font-size: 13px; }
+  .stat-row { font-size: 14px; padding: 6px 0; gap: 12px; align-items: flex-start; }
+  .stat-row .sr-val { text-align: right; font-family: var(--font-mono); font-size: 13px; }
+  .syllabus-level { font-family: var(--font-mono); font-size: 10px; letter-spacing: .12em; padding: 14px 0 6px; color: var(--text-faint); }
+  .syllabus-item { font-size: 13.5px; padding: 7px 10px; border-radius: 8px; line-height: 1.35; }
+  .syllabus-item.active { background: rgba(139,140,255,.10); color: var(--accent); font-weight: 600; }
+  .syllabus-item.done { color: var(--text); }
+  .syllabus-item.done::after { content: "✓"; margin-left: auto; color: var(--accent); font-size: 12px; }
+  .si-dot { width: 7px; height: 7px; }
+
+  .messages { padding: 28px 32px; gap: 22px; align-items: center; }
+  .messages > * { width: 100%; max-width: 800px; }
+  .msg-avatar { width: 34px; height: 34px; border-radius: 50%; font-size: 15px; }
+  .msg.user .msg-avatar { background: var(--surface2); border: 1px solid var(--border2); }
+  .msg.assistant .msg-avatar { background: rgba(139,140,255,.10); border: 1px solid rgba(139,140,255,.35); color: var(--accent); }
+  .msg-body { max-width: 86%; }
+  .msg-meta { font-family: var(--font-mono); font-size: 11px; }
+  .msg-agent-tag { font-size: 10px; padding: 2px 8px; border-radius: 999px; }
+  .tag-tutor       { background: rgba(139,140,255,.12); color: var(--accent); }
+  .tag-practice    { background: rgba(255,176,32,.12); color: var(--yellow); }
+  .tag-interviewer { background: rgba(196,161,255,.14); color: var(--accent2); }
+  .msg-bubble { font-size: 15px; line-height: 1.65; padding: 14px 18px; border-radius: 16px; }
+  .msg.user .msg-bubble { background: rgba(139,140,255,.10); border: 1px solid rgba(139,140,255,.28); border-radius: 16px 4px 16px 16px; }
+  .msg.assistant .msg-bubble { background: var(--surface); border: 1px solid var(--border); border-radius: 4px 16px 16px 16px; }
+  .msg-bubble.md code { font-family: var(--font-mono); font-size: .88em; color: var(--accent); }
+
+  .input-bar { padding: 14px 32px 20px; background: transparent; border-top: none; flex-wrap: wrap; justify-content: center; }
+  .input-bar > * { max-width: 800px; }
+  .quick { display: flex; gap: 8px; flex-wrap: wrap; width: 100%; max-width: 800px; margin: 0 auto 4px; }
+  .quick button {
+    font-family: var(--font-body); font-size: 13px; padding: 6px 13px; border-radius: 999px; cursor: pointer;
+    background: var(--surface); border: 1px solid var(--border2); color: var(--text-dim); transition: all .15s;
+  }
+  .quick button:hover { color: var(--accent); border-color: rgba(139,140,255,.5); }
+  .input-row { display: flex; gap: 10px; align-items: flex-end; width: 100%; max-width: 800px; margin: 0 auto; }
+  .input-wrap { flex: 1; }
+  textarea { font-family: var(--font-body); font-size: 15px; border-radius: 14px; padding: 14px 18px; min-height: 52px; background: var(--surface); }
+  textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(139,140,255,.10); }
+  .send-btn { width: 52px; height: 52px; border-radius: 14px; background: var(--accent); color: var(--on-accent); }
+
+  .trace-panel { width: 330px; }
+  .trace-count, .te-time { font-family: var(--font-mono); font-size: 11px; }
+  .trace-event { font-size: 12px; }
+  .te-label { font-size: 12px; }
+  .te-kv { font-family: var(--font-mono); font-size: 11px; }
+  .et-agent_response .te-label { color: var(--accent2); }
+
+  /* welcome cards */
+  .hero { padding: 18px 0 6px; }
+  .hero .eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); margin-bottom: 12px; }
+  .hero h1 { font-family: var(--font-sans); font-weight: 800; font-size: clamp(30px, 4.6vw, 46px); line-height: 1.05; letter-spacing: -0.03em; margin-bottom: 14px; }
+  .hero h1 em { font-style: normal; color: var(--accent); }
+  .hero p { font-size: 16px; line-height: 1.6; color: var(--text-dim); max-width: 560px; margin-bottom: 22px; }
+  .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .mode {
+    text-align: left; font: inherit; color: inherit; cursor: pointer; padding: 16px 16px 14px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px; transition: all .15s;
+  }
+  .mode:hover { border-color: rgba(139,140,255,.5); transform: translateY(-2px); }
+  .mode .ic { font-size: 20px; margin-bottom: 8px; }
+  .mode b { display: block; font-family: var(--font-sans); font-size: 17px; margin-bottom: 4px; }
+  .mode span { display: block; font-size: 13.5px; line-height: 1.45; color: var(--text-dim); }
+  .mode code { font-family: var(--font-mono); font-size: 12px; color: var(--accent); }
+
+  @media (max-width: 900px) {
+    .modes { grid-template-columns: 1fr; }
+    .messages { padding: 16px 12px; }
+    .input-bar { padding: 10px 12px 14px; }
+    .sidebar, .trace-panel { width: 100%; }
+  }
 </style>
 </head>
 <body>
@@ -688,6 +815,7 @@
     <span class="badge badge-agent" id="badge-agent">SUPERVISOR</span>
     <span class="badge badge-intent" id="badge-intent">READY</span>
     <span class="badge badge-session" id="badge-session">NO SESSION</span>
+    <button class="btn-theme" id="theme-btn" onclick="toggleTheme()" aria-label="Switch light or dark theme" title="Switch light / dark">🌙</button>
     <button class="btn-reset" onclick="resetSession()">↺ Reset</button>
   </div>
 </header>
@@ -745,40 +873,18 @@
   <!-- ── Chat Panel ────────────────────────────────────────────────────── -->
   <div class="chat-panel">
     <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation">
-      <div class="msg assistant welcome-msg">
-        <div class="msg-avatar">⚙</div>
-        <div class="msg-body">
-          <div class="msg-meta">
-            <span class="msg-agent-tag tag-supervisor">Supervisor</span>
-            <span>just now</span>
-          </div>
-          <div class="msg-bubble">👋 Welcome to <strong>System Design Mentor</strong>!
-
-I'll guide you from zero to interview-ready, step by step.
-
-Here's what you can do:
-
-📚 <strong>Learn</strong> — type things like:
-   • "show me the syllabus"
-   • "teach me caching"
-   • "explain load balancing"
-
-🧪 <strong>Practice</strong> — type things like:
-   • "test me on databases"
-   • "give me a practice question"
-   • "hint" (when stuck)
-
-🎯 <strong>Interview</strong> — type things like:
-   • "start mock interview"
-   • "interview me on URL shortener"
-   • "end interview" to get scored
-
-Where would you like to start? 🚀</div>
-        </div>
-      </div>
+      <!-- welcome cards are added by showWelcome() -->
     </div>
 
     <div class="input-bar">
+      <div class="quick" aria-label="Quick actions">
+        <button onclick="useExample('show me the syllabus')">📚 Syllabus</button>
+        <button onclick="useExample('next topic')">⏭ Next topic</button>
+        <button onclick="useExample('give me a practice question')">🧪 Practice question</button>
+        <button onclick="useExample('hint')">💡 Hint</button>
+        <button onclick="useExample('start mock interview')">🎯 Mock interview</button>
+      </div>
+      <div class="input-row">
       <div class="input-wrap">
         <textarea
           id="input"
@@ -790,6 +896,7 @@ Where would you like to start? 🚀</div>
         ></textarea>
       </div>
       <button class="send-btn" id="send-btn" aria-label="Send message" onclick="sendMessage()">➤</button>
+      </div>
     </div>
   </div>
 
@@ -888,10 +995,12 @@ function updateBadges(agent, intent, sid) {
 
   agentEl.textContent  = (agent || "SUPERVISOR").toUpperCase();
   intentEl.textContent = (intent || "—").toUpperCase();
+  // "LEARN LEARN" says the same thing twice
+  intentEl.style.display = agentEl.textContent === intentEl.textContent ? "none" : "";
   sessEl.textContent   = sid ? `SESSION: ${sid.slice(0,8)}` : "NO SESSION";
 
   agentEl.className = "badge badge-agent";
-  const agentColors = { tutor: "#00d4ff", practice: "#ffd60a", interviewer: "#a78bfa", supervisor: "#64748b" };
+  const agentColors = { tutor: "#8B8CFF", practice: "#FFB020", interviewer: "#C4A1FF", supervisor: "#64748b" };
   const c = agentColors[agent] || "#64748b";
   agentEl.style.color       = c;
   agentEl.style.borderColor = c + "66";
@@ -911,7 +1020,9 @@ const EVENT_META = {
 
 function renderTraceEvent(event, idx) {
   const meta = EVENT_META[event.event_type] || { icon: "◆", label: event.event_type };
-  const time = new Date(event.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  // The supervisor sends seconds since 1970, other events send an ISO string.
+  const stamp = typeof event.timestamp === "number" && event.timestamp < 1e12 ? event.timestamp * 1000 : event.timestamp;
+  const time = new Date(stamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
   const id   = `te-${idx}`;
 
   const kvRows = Object.entries(event.data || {}).map(([k, v]) => {
@@ -987,6 +1098,7 @@ function agentTag(agent) {
 
 function appendMessage(role, content, agent = "supervisor") {
   const feed = document.getElementById("messages");
+  feed.querySelector(".hero")?.remove();
   const isUser = role === "user";
   const avatar = isUser ? "👤" : "⚙";
   const tag    = isUser ? "" : agentTag(agent);
@@ -1091,7 +1203,9 @@ async function sendMessage() {
     removeTyping();
 
     if (!res.ok) {
-      appendMessage("assistant", `❌ Error: ${data.detail || "Something went wrong."}`, "supervisor");
+      const d = data.detail;
+      const why = typeof d === "string" ? d : (d && d.message) || "Something went wrong.";
+      appendMessage("assistant", `❌ Error: ${why}`, "supervisor");
     } else {
       sessionId = data.session_id;
       // ✅ FIX 2: Save session ID to localStorage so it survives page reloads & server restarts
@@ -1126,14 +1240,7 @@ async function resetSession() {
   // ✅ FIX 3: Clear session ID from localStorage on reset
   localStorage.removeItem('mentor_session_id');
 
-  document.getElementById("messages").innerHTML = `
-    <div class="msg assistant welcome-msg">
-      <div class="msg-avatar">⚙</div>
-      <div class="msg-body">
-        <div class="msg-meta"><span class="msg-agent-tag tag-supervisor">Supervisor</span><span>just now</span></div>
-        <div class="msg-bubble">Session reset! Ready to start fresh 🚀<br/><br/>Type "show me the syllabus" to begin learning.</div>
-      </div>
-    </div>`;
+  showWelcome();
 
   document.getElementById("trace-feed").innerHTML = `
     <div class="empty-trace">
@@ -1152,6 +1259,52 @@ async function resetSession() {
     interviews_completed: 0
   });
 }
+
+// ── Welcome cards ──────────────────────────────────────────────────────────────
+function showWelcome() {
+  document.getElementById("messages").innerHTML = `
+    <section class="hero">
+      <div class="eyebrow">Learn · Practice · Interview</div>
+      <h1>From zero to <em>system design</em> interview-ready.</h1>
+      <p>One mentor, three modes. Pick where to start, or type anything below.</p>
+      <div class="modes">
+        <button class="mode" onclick="useExample('show me the syllabus')">
+          <div class="ic">📚</div><b>Learn</b>
+          <span>Step-by-step topics with analogies.<br/><code>teach me caching</code></span>
+        </button>
+        <button class="mode" onclick="useExample('give me a practice question')">
+          <div class="ic">🧪</div><b>Practice</b>
+          <span>Questions, hints and a score out of 10.<br/><code>test me on databases</code></span>
+        </button>
+        <button class="mode" onclick="useExample('start mock interview')">
+          <div class="ic">🎯</div><b>Interview</b>
+          <span>A mock interview with a scorecard.<br/><code>interview me on a URL shortener</code></span>
+        </button>
+      </div>
+    </section>`;
+}
+
+function useExample(text) {
+  const input = document.getElementById("input");
+  if (input.disabled) return;
+  input.value = text;
+  sendMessage();
+}
+
+showWelcome();
+
+function toggleTheme() {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("mentor_theme", next); } catch (e) {}
+  syncThemeButton();
+}
+
+function syncThemeButton() {
+  const dark = document.documentElement.dataset.theme === "dark";
+  document.getElementById("theme-btn").textContent = dark ? "☀️" : "🌙";
+}
+syncThemeButton();
 
 function setView(view) {
   document.querySelector(".main").dataset.view = view;
@@ -1175,6 +1328,7 @@ if (sessionId) {
     .then(data => updateProgress(data))
     .catch(() => {});
   updateBadges("supervisor", "ready", sessionId);
+  refreshTraces();
 
   // Show the earlier conversation again after a page reload / server restart
   fetch(`/history/${sessionId}`)

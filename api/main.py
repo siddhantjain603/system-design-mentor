@@ -219,6 +219,16 @@ async def chat(request: Request, body: ChatRequest):
                 "rate_limit": limiter.get_stats(session_id=session_id, ip=client_ip),
                 "progress": _build_progress(state),
             }
+        # The model provider (Groq free tier, Azure quota) is rate limiting us.
+        if getattr(e, "status_code", None) == 429 or type(e).__name__ == "RateLimitError":
+            logger.warning("model provider rate limit for session %s", session_id[:8])
+            raise HTTPException(
+                status_code=429,
+                detail={
+                    "error": "model_rate_limited",
+                    "message": "The AI model is busy or over its free quota. Please wait a minute and try again.",
+                },
+            )
         # Log the details; never send raw exception text (it can contain
         # endpoints or deployment names) to the client.
         logger.exception("chat failed for session %s", session_id[:8])

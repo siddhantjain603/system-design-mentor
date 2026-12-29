@@ -123,3 +123,17 @@ def test_syllabus_endpoint_matches_tutor_data(client):
     body = client.get("/syllabus").json()
     assert body["total_topics"] == len(body["topics"]) == main.TOTAL_TOPICS
     assert body["topics"][0] == {"index": 0, "topic": "Client-Server Model & HTTP", "level": "Level 1 — Foundations"}
+
+
+def test_provider_rate_limit_becomes_a_friendly_429(client, monkeypatch):
+    class RateLimitError(Exception):
+        status_code = 429
+
+    def limited(_):
+        raise RateLimitError("rate limit for key gsk_secret")
+    monkeypatch.setattr(main.app_graph, "invoke", limited)
+    r = client.post("/chat", json={"session_id": SID, "message": "explain dns"})
+    assert r.status_code == 429
+    assert r.json()["detail"]["error"] == "model_rate_limited"
+    assert "gsk_secret" not in r.text
+    assert main.sessions[SID]["messages"] == []
