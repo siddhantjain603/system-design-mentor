@@ -508,6 +508,7 @@
 
   /* ── Trace Event Cards ───────────────────────────────────────────── */
   .trace-event {
+    flex-shrink: 0;   /* many events must scroll, not squash each card */
     border-radius: 6px;
     border: 1px solid var(--border);
     overflow: hidden;
@@ -888,6 +889,8 @@ function updateBadges(agent, intent, sid) {
 
   agentEl.textContent  = (agent || "SUPERVISOR").toUpperCase();
   intentEl.textContent = (intent || "—").toUpperCase();
+  // "LEARN LEARN" says the same thing twice
+  intentEl.style.display = agentEl.textContent === intentEl.textContent ? "none" : "";
   sessEl.textContent   = sid ? `SESSION: ${sid.slice(0,8)}` : "NO SESSION";
 
   agentEl.className = "badge badge-agent";
@@ -911,7 +914,9 @@ const EVENT_META = {
 
 function renderTraceEvent(event, idx) {
   const meta = EVENT_META[event.event_type] || { icon: "◆", label: event.event_type };
-  const time = new Date(event.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  // The supervisor sends seconds since 1970, other events send an ISO string.
+  const stamp = typeof event.timestamp === "number" && event.timestamp < 1e12 ? event.timestamp * 1000 : event.timestamp;
+  const time = new Date(stamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
   const id   = `te-${idx}`;
 
   const kvRows = Object.entries(event.data || {}).map(([k, v]) => {
@@ -1177,6 +1182,7 @@ if (sessionId) {
     .then(data => updateProgress(data))
     .catch(() => {});
   updateBadges("supervisor", "ready", sessionId);
+  refreshTraces();
 
   // Show the earlier conversation again after a page reload / server restart
   fetch(`/history/${sessionId}`)
