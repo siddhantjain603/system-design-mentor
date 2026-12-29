@@ -10,20 +10,20 @@
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
   :root {
-    --bg:         #0B0D12;
-    --surface:    #11141B;
-    --surface2:   #161A23;
-    --border:     #222733;
-    --border2:    #2E3545;
-    --accent:     #C6F135;
-    --accent2:    #6EA8FF;
-    --green:      #C6F135;
+    --bg:         #0A0B16;
+    --surface:    #11132A;
+    --surface2:   #171A36;
+    --border:     #23264A;
+    --border2:    #323765;
+    --accent:     #8B8CFF;
+    --accent2:    #C4A1FF;
+    --green:      #5EEAD4;
     --yellow:     #FFB020;
     --red:        #FF6B6B;
     --orange:     #FFB020;
     --text:       #E7EAF0;
-    --text-dim:   #8B93A7;
-    --text-faint: #566074;
+    --text-dim:   #959CC0;
+    --text-faint: #5D6490;
     --font-mono:  'IBM Plex Mono', ui-monospace, monospace;
     --font-sans:  'Bricolage Grotesque', 'DM Sans', sans-serif;
     --font-body:  'DM Sans', system-ui, sans-serif;
@@ -96,15 +96,15 @@
   }
 
   .badge-agent {
-    background: rgba(0,212,255,0.08);
-    border-color: rgba(0,212,255,0.3);
+    background: rgba(139,140,255,0.08);
+    border-color: rgba(139,140,255,0.3);
     color: var(--accent);
   }
 
   .badge-intent {
     background: rgba(124,58,237,0.08);
     border-color: rgba(124,58,237,0.3);
-    color: #a78bfa;
+    color: #C4A1FF;
   }
 
   .badge-session {
@@ -252,7 +252,7 @@
   }
 
   .syllabus-item.active {
-    background: rgba(0,212,255,0.08);
+    background: rgba(139,140,255,0.08);
     color: var(--accent);
   }
 
@@ -342,9 +342,9 @@
     letter-spacing: 0.08em;
   }
 
-  .tag-tutor       { background: rgba(0,212,255,0.12); color: var(--accent); }
+  .tag-tutor       { background: rgba(139,140,255,0.12); color: var(--accent); }
   .tag-practice    { background: rgba(255,214,10,0.12); color: var(--yellow); }
-  .tag-interviewer { background: rgba(124,58,237,0.12); color: #a78bfa; }
+  .tag-interviewer { background: rgba(124,58,237,0.12); color: #C4A1FF; }
   .tag-supervisor  { background: rgba(100,116,139,0.1); color: var(--text-dim); }
 
   .msg-bubble {
@@ -582,8 +582,8 @@
   .te-kv .v { color: var(--text); word-break: break-all; line-height: 1.4; }
 
   /* Event type colors */
-  .et-supervisor_decision .te-icon { background: rgba(0,212,255,0.15); color: var(--accent); }
-  .et-supervisor_decision { border-color: rgba(0,212,255,0.2); }
+  .et-supervisor_decision .te-icon { background: rgba(139,140,255,0.15); color: var(--accent); }
+  .et-supervisor_decision { border-color: rgba(139,140,255,0.2); }
   .et-supervisor_decision .te-label { color: var(--accent); }
 
   .et-tool_call .te-icon { background: rgba(255,214,10,0.12); color: var(--yellow); }
@@ -594,9 +594,9 @@
   .et-tool_result { border-color: rgba(0,255,136,0.15); }
   .et-tool_result .te-label { color: var(--green); }
 
-  .et-agent_response .te-icon { background: rgba(124,58,237,0.12); color: #a78bfa; }
+  .et-agent_response .te-icon { background: rgba(124,58,237,0.12); color: #C4A1FF; }
   .et-agent_response { border-color: rgba(124,58,237,0.2); }
-  .et-agent_response .te-label { color: #a78bfa; }
+  .et-agent_response .te-label { color: #C4A1FF; }
 
   .et-user_message .te-icon { background: rgba(100,116,139,0.1); color: var(--text-dim); }
   .et-user_message .te-label { color: var(--text-dim); }
@@ -622,8 +622,8 @@
 
   /* ── Welcome message ─────────────────────────────────────────────── */
   .welcome-msg .msg-bubble {
-    background: linear-gradient(135deg, rgba(0,212,255,0.06), rgba(124,58,237,0.06));
-    border-color: rgba(0,212,255,0.15);
+    background: linear-gradient(135deg, rgba(139,140,255,0.06), rgba(124,58,237,0.06));
+    border-color: rgba(139,140,255,0.15);
   }
 
   /* ── Scrollbar global ────────────────────────────────────────────── */
@@ -678,18 +678,18 @@
     .msg-body { max-width: calc(100vw - 80px); }
   }
 
-  /* ── Refresh: same look as the other projects (lime accent, DM Sans body) ── */
+  /* ── Refresh: own palette: indigo + violet, DM Sans body ── */
   body::before {
     content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
-    background: radial-gradient(900px 420px at 85% -10%, rgba(198,241,53,.06), transparent 60%),
-                radial-gradient(700px 400px at -10% 10%, rgba(110,168,255,.06), transparent 60%);
+    background: radial-gradient(900px 420px at 85% -10%, rgba(139,140,255,.06), transparent 60%),
+                radial-gradient(700px 400px at -10% 10%, rgba(196,161,255,.06), transparent 60%);
   }
   header, .main, .mobile-tabs { position: relative; z-index: 1; }
-  header { padding: 14px 28px; background: rgba(17,20,27,.85); backdrop-filter: blur(8px); }
-  .logo-icon { background: var(--accent); color: #0B0D12; border-radius: 10px; font-weight: 800; }
+  header { padding: 14px 28px; background: rgba(17,19,42,.85); backdrop-filter: blur(8px); }
+  .logo-icon { background: var(--accent); color: #0A0B16; border-radius: 10px; font-weight: 800; }
   .logo-text { font-size: 19px; letter-spacing: -0.03em; }
   .badge { font-family: var(--font-mono); font-size: 11px; padding: 5px 11px; border-radius: 999px; }
-  .badge-intent { background: rgba(110,168,255,.10); border-color: rgba(110,168,255,.35); color: var(--accent2); }
+  .badge-intent { background: rgba(196,161,255,.10); border-color: rgba(196,161,255,.35); color: var(--accent2); }
   .badge-session { font-size: 11px; }
   .btn-reset { font-family: var(--font-body); font-size: 13px; padding: 7px 14px; border-radius: 999px; }
 
@@ -704,7 +704,7 @@
   .stat-row .sr-val { text-align: right; font-family: var(--font-mono); font-size: 13px; }
   .syllabus-level { font-family: var(--font-mono); font-size: 10px; letter-spacing: .12em; padding: 14px 0 6px; color: var(--text-faint); }
   .syllabus-item { font-size: 13.5px; padding: 7px 10px; border-radius: 8px; line-height: 1.35; }
-  .syllabus-item.active { background: rgba(198,241,53,.10); color: var(--accent); font-weight: 600; }
+  .syllabus-item.active { background: rgba(139,140,255,.10); color: var(--accent); font-weight: 600; }
   .syllabus-item.done { color: var(--text); }
   .syllabus-item.done::after { content: "✓"; margin-left: auto; color: var(--accent); font-size: 12px; }
   .si-dot { width: 7px; height: 7px; }
@@ -713,15 +713,15 @@
   .messages > * { width: 100%; max-width: 800px; }
   .msg-avatar { width: 34px; height: 34px; border-radius: 50%; font-size: 15px; }
   .msg.user .msg-avatar { background: var(--surface2); border: 1px solid var(--border2); }
-  .msg.assistant .msg-avatar { background: rgba(198,241,53,.10); border: 1px solid rgba(198,241,53,.35); color: var(--accent); }
+  .msg.assistant .msg-avatar { background: rgba(139,140,255,.10); border: 1px solid rgba(139,140,255,.35); color: var(--accent); }
   .msg-body { max-width: 86%; }
   .msg-meta { font-family: var(--font-mono); font-size: 11px; }
   .msg-agent-tag { font-size: 10px; padding: 2px 8px; border-radius: 999px; }
-  .tag-tutor       { background: rgba(198,241,53,.12); color: var(--accent); }
+  .tag-tutor       { background: rgba(139,140,255,.12); color: var(--accent); }
   .tag-practice    { background: rgba(255,176,32,.12); color: var(--yellow); }
-  .tag-interviewer { background: rgba(110,168,255,.14); color: var(--accent2); }
+  .tag-interviewer { background: rgba(196,161,255,.14); color: var(--accent2); }
   .msg-bubble { font-size: 15px; line-height: 1.65; padding: 14px 18px; border-radius: 16px; }
-  .msg.user .msg-bubble { background: rgba(198,241,53,.10); border: 1px solid rgba(198,241,53,.28); border-radius: 16px 4px 16px 16px; }
+  .msg.user .msg-bubble { background: rgba(139,140,255,.10); border: 1px solid rgba(139,140,255,.28); border-radius: 16px 4px 16px 16px; }
   .msg.assistant .msg-bubble { background: var(--surface); border: 1px solid var(--border); border-radius: 4px 16px 16px 16px; }
   .msg-bubble.md code { font-family: var(--font-mono); font-size: .88em; color: var(--accent); }
 
@@ -732,12 +732,12 @@
     font-family: var(--font-body); font-size: 13px; padding: 6px 13px; border-radius: 999px; cursor: pointer;
     background: var(--surface); border: 1px solid var(--border2); color: var(--text-dim); transition: all .15s;
   }
-  .quick button:hover { color: var(--accent); border-color: rgba(198,241,53,.5); }
+  .quick button:hover { color: var(--accent); border-color: rgba(139,140,255,.5); }
   .input-row { display: flex; gap: 10px; align-items: flex-end; width: 100%; max-width: 800px; margin: 0 auto; }
   .input-wrap { flex: 1; }
   textarea { font-family: var(--font-body); font-size: 15px; border-radius: 14px; padding: 14px 18px; min-height: 52px; background: var(--surface); }
-  textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(198,241,53,.10); }
-  .send-btn { width: 52px; height: 52px; border-radius: 14px; background: var(--accent); color: #0B0D12; }
+  textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(139,140,255,.10); }
+  .send-btn { width: 52px; height: 52px; border-radius: 14px; background: var(--accent); color: #0A0B16; }
 
   .trace-panel { width: 330px; }
   .trace-count, .te-time { font-family: var(--font-mono); font-size: 11px; }
@@ -757,7 +757,7 @@
     text-align: left; font: inherit; color: inherit; cursor: pointer; padding: 16px 16px 14px;
     background: var(--surface); border: 1px solid var(--border); border-radius: 16px; transition: all .15s;
   }
-  .mode:hover { border-color: rgba(198,241,53,.5); transform: translateY(-2px); }
+  .mode:hover { border-color: rgba(139,140,255,.5); transform: translateY(-2px); }
   .mode .ic { font-size: 20px; margin-bottom: 8px; }
   .mode b { display: block; font-family: var(--font-sans); font-size: 17px; margin-bottom: 4px; }
   .mode span { display: block; font-size: 13.5px; line-height: 1.45; color: var(--text-dim); }
@@ -967,7 +967,7 @@ function updateBadges(agent, intent, sid) {
   sessEl.textContent   = sid ? `SESSION: ${sid.slice(0,8)}` : "NO SESSION";
 
   agentEl.className = "badge badge-agent";
-  const agentColors = { tutor: "#00d4ff", practice: "#ffd60a", interviewer: "#a78bfa", supervisor: "#64748b" };
+  const agentColors = { tutor: "#8B8CFF", practice: "#FFB020", interviewer: "#C4A1FF", supervisor: "#64748b" };
   const c = agentColors[agent] || "#64748b";
   agentEl.style.color       = c;
   agentEl.style.borderColor = c + "66";
